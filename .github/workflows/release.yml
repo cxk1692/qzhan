@@ -41,7 +41,15 @@ jobs:
       - name: GitHub 发布页
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$VERSION" dist/qzhan.tar.gz dist/qzhan.tar.gz.sha256 dist/site/install.sh dist/site/latest.txt --title "Q站 $VERSION" --notes-file CHANGELOG.md --verify-tag
+        # 标签也可以在网页上「新建发布」时顺手建：那样发布页已经有了，这里只把文件放上去
+        run: |
+          FILES="dist/qzhan.tar.gz dist/qzhan.tar.gz.sha256 dist/site/install.sh dist/site/latest.txt"
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" $FILES --clobber
+            gh release edit "$VERSION" --title "Q站 $VERSION" --notes-file CHANGELOG.md
+          else
+            gh release create "$VERSION" $FILES --title "Q站 $VERSION" --notes-file CHANGELOG.md --verify-tag
+          fi
       - name: 放到 get.aiqq.io（没配 Cloudflare 钥匙就跳过）
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

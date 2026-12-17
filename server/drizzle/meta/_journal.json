@@ -1,0 +1,139 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1791592158016,
+      "tag": "0001_initial",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1791592158016,
+      "tag": "0002_v2_core_model_and_demo_seed",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1791592311004,
+      "tag": "0003_card_lookup_secret",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1791592601981,
+      "tag": "0004_cleanup_demo_copy_and_restore_brands_title",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1791593855245,
+      "tag": "0005_two_stage_payment_card_flow_featured_flag",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1791594953847,
+      "tag": "0006_cny_recharge_and_alipay_link_network_chip",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1791595913952,
+      "tag": "0007_activities_and_help_split",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1791598479832,
+      "tag": "0008_phase1_admin_skeleton_foundations",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1791601051819,
+      "tag": "0009_phase2a_admin_modules",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1791601509702,
+      "tag": "0010_phase2b_fulfillment_engine_ledger_drills",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1791602624636,
+      "tag": "0011_phase2c_card_center_coupons_email_instances",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1791604363829,
+      "tag": "0012_drill_spec_isolation_and_inventory_repair",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1791632192988,
+      "tag": "0013_automation_linkage_watchdog_bounce_nudge_coupon_health",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1791633041313,
+      "tag": "0014_email_double_entry_and_admin_email_ops",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1791634829771,
+      "tag": "0015_agent_system_end_to_end",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1791635998242,
+      "tag": "0016_categories_and_brand_category_binding",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1791636173405,
+      "tag": "0017_shop_categories_title_term",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1791637753153,
+      "tag": "0018_deployment_console_and_final_verification",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1791639377127,
+      "tag": "0019_agent_commission_streams_and_activity_review",
+      "breakpoints": true
+    }
+  ]
+}

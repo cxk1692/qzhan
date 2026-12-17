@@ -1,0 +1,16 @@
+# Q站 单店版的门口：自动申请和续期 HTTPS 证书，把访客交给网站。
+{
+	email {$QZHAN_EMAIL}
+}
+
+{$QZHAN_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 10MB
+	}
+	reverse_proxy site:3420 {
+		# 网站只认这一个头里的访客地址（访客自己发来的同名头会被盖掉）
+		header_up X-Real-IP {remote_host}
+		header_up -X-Forwarded-For
+	}
+}

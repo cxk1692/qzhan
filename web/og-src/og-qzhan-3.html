@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<!--
+  Q站 官网的分享图（别人在 X、Telegram、微信里发 aiqq.io 链接时出来的那张卡片），1200 × 630。
+  这一页就是它的原图：改字、改价，改这里，再跑一次同目录的 render.mjs，生成 public/og-qzhan-3.png（node og-src/render.mjs og-qzhan-3）。
+  2026-12-03：价格从「¥79/月起」改成「首月 ¥9.9 起」，和官网、服务条款一致；
+  不写「¥9.9/月起」（只有第一个月是 ¥9.9）。价格放在标题下面，不放左下角：X 把网页标题盖在图的左下角
+  （大约 x 30–420、y 550–605），重要的字都要在 y 540 以上。样子照 2026-11-09 的卡面风格（QzhanHome.tsx 开头那块）。
+  标题字用官网自己的 Q Serif（public/fonts/qz-serif），正文字用系统的黑体（Mac 是苹方，Linux 装 fonts-noto-cjk）。
+  图换了内容就换文件名（og-qzhan-3.png …），聊天软件按网址缓存图片，同名的新图它们很久都不会去拿。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Q站 分享图</title>
+<link rel="stylesheet" href="../public/fonts/qz-serif/qz-serif.1077cc1928.css" />
+<style>
+  :root{--bg:#E6E8EC;--ink:#0D1530;--dim:#5C6377;--navy:#16244F;--gold:#C8A15A;--gold-ink:#8A6A2E;
+    --serif:"Q Serif","Noto Serif SC","Noto Serif CJK SC","Songti SC",serif;
+    --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;color-scheme:light}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1200px;height:630px;overflow:hidden;background:var(--bg)}
+  body{position:relative;color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+  canvas{position:absolute;inset:0;width:1200px;height:630px}
+
+  /* 左边：logo、标题、价格、三句话、AI 一行（都在 y 540 以上，X 的标题条盖不到） */
+  .left{position:absolute;left:84px;top:62px;width:640px;z-index:2}
+  .brand{display:flex;align-items:center;gap:17px;font:700 36px/1 var(--serif)}
+  h1{margin-top:42px;font:700 73px/1.12 var(--serif);letter-spacing:.012em;white-space:nowrap}
+  h1 span{display:block}
+  h1 span+span{margin-top:6px}
+  h1 em{font-style:normal;background:linear-gradient(transparent 62%,rgba(200,161,90,.45) 62%)}
+  .lead{margin-top:30px;font-size:25px;color:var(--dim);letter-spacing:.02em}
+  .ai{margin-top:18px;display:flex;align-items:center;gap:12px;font-size:22px;color:var(--dim)}
+  .ai b{color:var(--ink);font-weight:700}
+  .orb{display:block;width:24px;height:24px;flex:none;border-radius:50%;position:relative;
+    background:conic-gradient(#C8A15A,#3D6FB8,#E6CF98,#16244F,#C8A15A);
+    -webkit-mask:radial-gradient(circle,transparent 48%,#000 53%);mask:radial-gradient(circle,transparent 48%,#000 53%)}
+  .orbwrap{position:relative;width:24px;height:24px;flex:none}
+  .orbwrap::after{content:"";position:absolute;inset:7.5px;border-radius:50%;background:#C8A15A;box-shadow:0 0 8px 1px rgba(200,161,90,.6)}
+  /* 价格：只有第一个月 ¥9.9，「首月」「起」要和数字一样看得清 */
+  .price{margin-top:26px;display:flex;align-items:baseline;gap:26px}
+  .price .p{display:flex;align-items:baseline;gap:10px;font:700 34px/1 var(--serif);color:var(--ink)}
+  .price .p b{font-size:58px;font-weight:700;letter-spacing:-.01em;background:linear-gradient(transparent 64%,rgba(200,161,90,.5) 64%);padding:0 4px}
+  .price .url{font-size:25px;color:var(--dim);letter-spacing:.02em}
+
+  /* 右边：三块店面板（后面两块是另外两种店，最前面是「你的店」），一条 AI 小消息 */
+  .stage{position:absolute;left:684px;top:100px;width:560px;height:430px;perspective:1300px;z-index:1}
+  .panel{position:absolute;width:420px;height:324px;border-radius:22px;overflow:hidden;padding:22px 24px 20px;display:flex;flex-direction:column;gap:14px;color:#EEF1F8}
+  .panel::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.026) 0 1px,transparent 1px 3px)}
+  .back1{left:8px;top:22px;transform:rotate(-8deg);background:linear-gradient(150deg,#FBFBF9,#E3E2DD);color:#0D1530;box-shadow:0 20px 40px -24px rgba(13,21,48,.45)}
+  .back2{left:136px;top:24px;transform:rotate(7deg);background:linear-gradient(150deg,#1d1d1f,#050506);box-shadow:0 20px 40px -24px rgba(0,0,0,.6)}
+  .front{left:72px;top:52px;background:linear-gradient(150deg,#24387A,#16244F 52%,#0E1838);
+    box-shadow:0 1px 0 rgba(255,255,255,.18) inset,0 44px 60px -34px rgba(13,21,48,.75),0 16px 24px -16px rgba(13,21,48,.5);
+    transform:rotateX(7deg) rotateY(-12deg) rotateZ(-2deg)}
+  .front::after{content:"";position:absolute;inset:-40%;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.12) 46%,rgba(185,224,245,.1) 50%,rgba(246,236,208,.08) 53%,transparent 60%);transform:translateX(-22%)}
+  .top{display:flex;justify-content:space-between;align-items:center;position:relative;z-index:1}
+  .name{display:flex;align-items:center;gap:10px;font:700 21px/1.2 var(--serif)}
+  .name small{display:block;font:500 11px/1.4 var(--sans);opacity:.68;letter-spacing:.1em;margin-top:2px}
+  .back1 .name,.back2 .name{font-size:17px}
+  .back2 .name{color:var(--gold)}
+  .skel{position:relative;z-index:1;display:grid;gap:10px;margin-top:6px}
+  .skel span{height:10px;border-radius:5px;background:currentColor;opacity:.1}
+  .skel span:nth-child(2){width:78%}.skel span:nth-child(3){width:62%}
+  .open{font-size:12px;display:flex;align-items:center;gap:7px;color:#CFE6D8}
+  .open i{width:7px;height:7px;border-radius:50%;background:#5FD39A;box-shadow:0 0 0 4px rgba(95,211,154,.18)}
+  ul{list-style:none;position:relative;z-index:1;border-top:1px solid rgba(255,255,255,.12)}
+  li{display:grid;grid-template-columns:30px 1fr auto;gap:12px;align-items:center;padding:9px 2px;border-bottom:1px solid rgba(255,255,255,.1)}
+  li i{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font:700 13px var(--serif);font-style:normal;background:rgba(255,255,255,.08);color:#E6CF98}
+  li b{font-size:14px;font-weight:600;display:block}
+  li small{display:block;font:500 12px var(--mono);color:#A9B3CF;margin-top:1px}
+  li em{font-style:normal;font-size:11.5px;color:#BFE3D0;white-space:nowrap}
+  li:first-child{background:linear-gradient(90deg,transparent,rgba(230,207,152,.14) 45%,transparent)}
+  .pai{margin-top:auto;display:flex;align-items:center;gap:10px;font-size:13px;position:relative;z-index:1;color:#F6ECD0}
+  .pai .orbwrap,.say .orbwrap{width:18px;height:18px}
+  .pai .orb,.say .orb{width:18px;height:18px}
+  .pai .orbwrap::after,.say .orbwrap::after{inset:5.5px}
+  .pai .orb{background:conic-gradient(#E6CF98,#B9E0F5,#F6ECD0,#8FB7E6,#E6CF98)}
+  .pai .orbwrap::after{background:#F6ECD0;box-shadow:0 0 8px 2px rgba(246,236,208,.7)}
+  .dots{display:inline-flex;gap:3px;margin-left:-4px}
+  .dots b{width:3.5px;height:3.5px;border-radius:50%;background:currentColor}
+  .dots b:nth-child(2){opacity:.6}.dots b:nth-child(3){opacity:.3}
+  .pn{margin-left:auto;font-size:12px;color:#A9B3CF}
+  .say{position:absolute;left:252px;top:362px;z-index:3;display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.94);color:#0D1530;font-size:14px;line-height:1.35;padding:11px 16px 11px 12px;border-radius:13px;box-shadow:0 1px 0 #fff inset,0 18px 34px -18px rgba(13,21,48,.5);white-space:nowrap}
+  .say small{display:block;font-size:11.5px;font-weight:700;color:#8A6A2E;letter-spacing:.06em}
+</style>
+</head>
+<body>
+<canvas id="flow" width="2400" height="1260" aria-hidden="true"></canvas>
+
+<div class="left">
+  <div class="brand"><svg width="52" height="52" viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" fill="#16244F"/><circle cx="18.5" cy="18.5" r="9" fill="none" stroke="#fff" stroke-width="3.4"/><path d="M20.5 21.5C23.6 25.4 27.6 28.6 34 28" fill="none" stroke="#C8A15A" stroke-width="3.2" stroke-linecap="round"/></svg>Q站</div>
+  <h1><span>开一家自己的</span><span>发卡店，交给 <em>Q站</em></span></h1>
+  <div class="price"><span class="p">首月<b>¥9.9</b>起</span><span class="url">aiqq.io</span></div>
+  <p class="lead">卡密自动发货 · 钱进你自己的账户 · 服务器全包</p>
+  <p class="ai"><span class="orbwrap"><span class="orb"></span></span><b>AI 帮你看店</b>（专业版起）</p>
+</div>
+
+<div class="stage" id="stage">
+  <div class="panel back1"><div class="top"><span class="name">单页版<small>基础版起</small></span></div><div class="skel"><span></span><span></span><span></span></div></div>
+  <div class="panel back2"><div class="top"><span class="name">商城版<small>专业版起</small></span></div><div class="skel"><span></span><span></span><span></span></div></div>
+  <div class="panel front" id="front">
+    <div class="top"><span class="name"><svg width="30" height="30" viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" fill="#0E1838"/><circle cx="18.5" cy="18.5" r="9" fill="none" stroke="#fff" stroke-width="3.4"/><path d="M20.5 21.5C23.6 25.4 27.6 28.6 34 28" fill="none" stroke="#C8A15A" stroke-width="3.2" stroke-linecap="round"/></svg><span>你的店<small>卡密 · 兑换码 · 会员</small></span></span><span class="open"><i></i>营业中</span></div>
+    <ul>
+      <li><i>P</i><span><b>Pro 会员 · 月卡</b><small>¥19.00</small></span><em>✓ 已自动发货</em></li>
+      <li><i>G</i><span><b>游戏点卡 · 100 面额</b><small>¥92.00</small></span><em>✓ 已自动发货</em></li>
+      <li><i>S</i><span><b>软件授权码 · 永久版</b><small>¥66.00</small></span><em>✓ 已自动发货</em></li>
+    </ul>
+    <div class="pai"><span class="orbwrap"><span class="orb"></span></span><span>AI 正在帮你看店</span><span class="dots"><b></b><b></b><b></b></span><span class="pn">今日 38 单</span></div>
+  </div>
+  <div class="say"><span class="orbwrap"><span class="orb"></span></span><span><small>AI 客服</small>顾客问怎么付款，已经回答了</span></div>
+</div>
+
+<script>
+  // 流动的 AI 线（官网 useFlow 的一帧静止画面）：细线从左边飘过来，在「你的店」那里收拢，再散开；每条线上一颗光点。
+  // 用固定的种子，所以每次生成的图一样。
+  (function () {
+    let seed = 20261203;
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const c = document.getElementById("flow"), ctx = c.getContext("2d");
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    const W = 1200, H = 630, f = document.getElementById("front").getBoundingClientRect();
+    const cx = (f.left + f.width / 2) / W, cy = (f.top + f.height / 2) / H, band = Math.min(H * 0.9, f.height * 1.9);
+    const colors = ["200,161,90", "61,91,168", "200,161,90", "120,160,210"], from = 0.08, alpha = 0.5, pulse = "176,134,58", t = 9;
+    const lines = Array.from({ length: 22 }, (_, i) => ({ y: (i + 0.5) / 22 - 0.5, a: 5 + rnd() * 12, k: 0.6 + rnd() * 1.2, w: 0.22 + rnd() * 0.3, ph: rnd() * 6.3, p: rnd(), c: colors[i % colors.length] }));
+    const yAt = (l, u) => { const pinch = 0.16 + 0.84 * Math.min(1, Math.abs(u - cx) / 0.42); return cy * H + l.y * band * pinch + Math.sin(u * 6.283 * l.k + t * l.w + l.ph) * l.a * (0.35 + pinch * 0.65); };
+    for (const l of lines) {
+      const g = ctx.createLinearGradient(0, 0, W, 0);
+      g.addColorStop(0, `rgba(${l.c},0)`); g.addColorStop(from, `rgba(${l.c},${alpha * 0.3})`); g.addColorStop(cx, `rgba(${l.c},${alpha})`); g.addColorStop(1, `rgba(${l.c},0)`);
+      ctx.strokeStyle = g; ctx.lineWidth = 1; ctx.beginPath();
+      for (let s = 0; s <= 80; s++) { const u = s / 80, y = yAt(l, u); if (s) ctx.lineTo(u * W, y); else ctx.moveTo(u * W, y); }
+      ctx.stroke();
+    }
+    // 光点只放在线收拢的那一段（标题和价格那边不放，免得挡字）
+    lines.filter((_, i) => i % 3 === 1).forEach((l) => {
+      const p = 0.46 + l.p * 0.12, px = p * W, py = yAt(l, p);
+      const rg = ctx.createRadialGradient(px, py, 0, px, py, 8);
+      rg.addColorStop(0, `rgba(${pulse},.9)`); rg.addColorStop(0.35, `rgba(${pulse},.32)`); rg.addColorStop(1, `rgba(${pulse},0)`);
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(px, py, 8, 0, 6.3); ctx.fill();
+    });
+    document.body.dataset.drawn = "1";
+  })();
+</script>
+</body>
+</html>

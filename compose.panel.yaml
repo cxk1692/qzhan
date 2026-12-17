@@ -1,0 +1,9 @@
+# 宝塔 / 1Panel 这类面板已经占着 80 和 443 端口时用这个：不开 Caddy，网站只在本机 127.0.0.1:3420，
+# 由面板的「反向代理」把你的域名转过来（证书也在面板里申请）。安装脚本发现 80/443 被占用时会自动用它。
+# 面板的反向代理里要有这一行（多数面板默认就有）：proxy_set_header X-Real-IP $remote_addr;
+services:
+  site:
+    ports:
+      - "127.0.0.1:${QZHAN_PANEL_PORT:-3420}:3420"
+  caddy:
+    profiles: ["never"]

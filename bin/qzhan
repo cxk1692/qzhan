@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# Q站 单店版的管理命令（安装脚本放在 /usr/local/bin/qzhan）。
+#   qzhan status            看看网站、定时任务、Caddy 是不是都在跑
+#   qzhan logs [site|jobs|caddy]
+#   qzhan owner-key         第一次生成的店主密钥
+#   qzhan forget-owner-key  存好密钥以后，把服务器上的那份删掉
+#   qzhan backup [文件]     备份整个店（默认放 /opt/qzhan/backups）
+#   qzhan restore 文件      从备份恢复（先自动再备份一次现在的店）
+#   qzhan update [版本]     升级：先备份，再换新版本；新版本起不来就自动退回
+#   qzhan start | stop | restart | version
+set -euo pipefail
+
+QZHAN_HOME="${QZHAN_HOME:-/opt/qzhan}"
+# 版本信息默认读 GitHub 发布页上的 latest.txt（发布时把仓库名填进来）；QZHAN_UPDATES 可以换成自己的镜像站
+QZHAN_REPO="__QZHAN_REPO__"
+QZHAN_UPDATES="${QZHAN_UPDATES:-}"
+BACKUPS="$QZHAN_HOME/backups"
+AUTO_KEEP=10
+
+say() { printf '\033[1m%s\033[0m\n' "$*" >&2; }
+die() { printf '\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
+need_root() { [ "$(id -u)" = 0 ] || die "请用 root 运行（前面加 sudo）"; }
+dc() { docker compose --project-directory "$QZHAN_HOME" "$@"; }
+[ -f "$QZHAN_HOME/compose.yaml" ] || die "没找到 $QZHAN_HOME/compose.yaml：Q站 装在别的地方吗？（设置 QZHAN_HOME）"
+cd "$QZHAN_HOME"
+
+version_of() { sed -n 's/^QZHAN_VERSION=//p' "$1/VERSION" 2>/dev/null | head -1; }
+image_of() { sed -n 's/^QZHAN_IMAGE=//p' "$1/VERSION" 2>/dev/null | head -1; }
+set_env() { # set_env KEY VALUE：改 .env 里的一行（没有就加上）
+  local tmp; tmp="$(mktemp "$QZHAN_HOME/.env.XXXXXX")"
+  grep -v "^$1=" "$QZHAN_HOME/.env" > "$tmp" || true
+  printf '%s=%s\n' "$1" "$2" >> "$tmp"
+  chmod 600 "$tmp"; mv "$tmp" "$QZHAN_HOME/.env"
+}
+site_running() { [ -n "$(dc ps -q --status running site 2>/dev/null)" ]; }
+wait_ready() { # wait_ready 期望的版本 秒数
+  local want="$1" secs="$2" i=0 got=""
+  while [ "$i" -lt "$secs" ]; do
+    if dc exec -T site bun /opt/qzhan/start.ts health >/dev/null 2>&1; then
+      got="$(dc exec -T site bun -e 'console.log((await (await fetch("http://127.0.0.1:3420/healthz")).json()).release)' 2>/dev/null || true)"
+      [ -z "$want" ] || [ "$got" = "$want" ] && return 0
+    fi
+    sleep 3; i=$((i + 3))
+  done
+  return 1
+}
+
+cmd_backup() { # cmd_backup [文件] [auto]
+  mkdir -p "$BACKUPS"; chmod 700 "$BACKUPS"
+  local out="${1:-}" tag="${2:-qzhan}"
+  [ -n "$out" ] || out="$BACKUPS/$tag-$(date -u +%Y%m%d-%H%M%S).tar.gz"
+  local tmp="$out.part"
+  ( umask 077
+    if site_running; then dc exec -T site bun /opt/qzhan/start.ts backup > "$tmp"
+    else dc run --rm -T --no-deps site backup > "$tmp"; fi ) || { rm -f "$tmp"; die "备份失败"; }
+  tar -tzf "$tmp" app.db secrets/keys.env >/dev/null 2>&1 || { rm -f "$tmp"; die "备份文件不完整，没有保存"; }
+  mv "$tmp" "$out"; chmod 600 "$out"
+  if [ "$tag" = auto ]; then # 自动备份只留最近 $AUTO_KEEP 份；你自己做的备份从不删
+    ls -1t "$BACKUPS"/auto-*.tar.gz 2>/dev/null | tail -n +$((AUTO_KEEP + 1)) | xargs -r rm -f
+  fi
+  say "备份好了：$out（里面有加密钥匙，请和密码一样保管）"
+  printf '%s\n' "$out"
+}
+
+restore_from() { # 把数据卷换成这个备份（调用前已经备份过现在的店）
+  local file="$1"
+  tar -tzf "$file" app.db secrets/keys.env >/dev/null 2>&1 || die "$file 不是 qzhan backup 打的完整备份"
+  dc stop jobs site >/dev/null 2>&1 || true
+  dc run --rm -T --no-deps --entrypoint sh site -c 'find /data -mindepth 1 -delete' >/dev/null
+  dc run --rm -T --no-deps site restore < "$file"
+}
+
+cmd_restore() {
+  need_root
+  local file="${1:-}"; [ -f "$file" ] || die "用法：qzhan restore 备份文件"
+  say "先把现在的店备份一份（万一要回来）"
+  local before; before="$(cmd_backup "" before-restore)"
+  restore_from "$file"
+  dc up -d || true
+  wait_ready "" 180 || die "恢复以后网站没起来。现在的店在 $before，可以再 qzhan restore 回去。"
+  say "恢复好了。恢复前的店留在 $before"
+}
+
+fetch_info() { # fetch_info [版本] → 设置 NEW_VERSION NEW_SHA256 NEW_URL
+  local where
+  if [ -n "$QZHAN_UPDATES" ]; then
+    where="$QZHAN_UPDATES/latest.txt"; [ -z "${1:-}" ] || where="$QZHAN_UPDATES/v/$1.txt"
+  else
+    [[ "$QZHAN_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "这份 qzhan 不是发布版（不知道去哪个仓库找新版本），请设 QZHAN_UPDATES"
+    where="https://github.com/$QZHAN_REPO/releases/latest/download/latest.txt"
+    if [ -n "${1:-}" ]; then
+      [[ "$1" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "版本号要像 v1.0.0"
+      where="https://github.com/$QZHAN_REPO/releases/download/$1/latest.txt"
+    fi
+  fi
+  local info; info="$(curl -fsSL --proto '=https' --tlsv1.2 "$where")" || die "拿不到版本信息（$where）"
+  NEW_VERSION="$(printf '%s\n' "$info" | sed -n 's/^version=//p' | head -1)"
+  NEW_SHA256="$(printf '%s\n' "$info" | sed -n 's/^sha256=//p' | head -1)"
+  NEW_URL="$(printf '%s\n' "$info" | sed -n 's/^url=//p' | head -1)"
+  [[ "$NEW_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "版本信息不对：$NEW_VERSION"
+  [[ "$NEW_SHA256" =~ ^[0-9a-f]{64}$ ]] || die "版本信息里没有 sha256"
+  [[ "$NEW_URL" =~ ^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/ ]] || die "下载地址不是 GitHub 发布页：$NEW_URL"
+}
+
+cmd_update() {
+  need_root
+  local cur; cur="$(version_of "$QZHAN_HOME")"
+  fetch_info "${1:-}"
+  if [ "$NEW_VERSION" = "$cur" ] && [ "${FORCE:-}" != 1 ]; then say "已经是最新版本 $cur"; return 0; fi
+  say "升级 $cur → $NEW_VERSION"
+  local tmp; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' RETURN
+  curl -fsSL --proto '=https' --tlsv1.2 -o "$tmp/qzhan.tar.gz" "$NEW_URL" || die "下载失败"
+  printf '%s  %s\n' "$NEW_SHA256" "$tmp/qzhan.tar.gz" | sha256sum -c --status || die "下载的文件 sha256 对不上，没有升级（可能被改过或没下完）"
+  local rel="$QZHAN_HOME/releases/$NEW_VERSION"
+  rm -rf "$rel"; mkdir -p "$rel"
+  tar -xzf "$tmp/qzhan.tar.gz" -C "$rel" --no-same-owner
+  [ "$(version_of "$rel")" = "$NEW_VERSION" ] || die "安装包里的版本号和说好的不一样，没有升级"
+
+  local before; before="$(cmd_backup "" auto)"
+  local old_image; old_image="$(sed -n 's/^QZHAN_IMAGE=//p' .env | head -1)"
+  mkdir -p "$QZHAN_HOME/releases/$cur"
+  for f in compose.yaml compose.panel.yaml Caddyfile VERSION bin/qzhan; do # 旧版本的文件留一份，退回时用
+    [ -e "$QZHAN_HOME/$f" ] && [ ! -e "$QZHAN_HOME/releases/$cur/$f" ] && install -D -m "$(stat -c %a "$QZHAN_HOME/$f")" "$QZHAN_HOME/$f" "$QZHAN_HOME/releases/$cur/$f"
+  done
+  for f in compose.yaml compose.panel.yaml Caddyfile VERSION bin/qzhan; do
+    [ -e "$rel/$f" ] && install -D -m "$(stat -c %a "$rel/$f")" "$rel/$f" "$QZHAN_HOME/$f"
+  done
+  set_env QZHAN_IMAGE "$(image_of "$rel")"
+  dc pull --quiet site jobs caddy 2>/dev/null || dc pull site jobs || true
+  dc up -d || true # 起不来的话 compose 会报错退出：下面照样检查、照样退回
+  if wait_ready "$NEW_VERSION" "${QZHAN_WAIT:-240}"; then
+    say "升级好了：$NEW_VERSION。升级前的备份在 $before"
+    ls -1dt "$QZHAN_HOME"/releases/v* 2>/dev/null | tail -n +4 | xargs -r rm -rf
+    return 0
+  fi
+  say "新版本没起来，退回 $cur（数据也退回升级前那一刻）"
+  for f in compose.yaml compose.panel.yaml Caddyfile VERSION bin/qzhan; do
+    [ -e "$QZHAN_HOME/releases/$cur/$f" ] && install -D -m "$(stat -c %a "$QZHAN_HOME/releases/$cur/$f")" "$QZHAN_HOME/releases/$cur/$f" "$QZHAN_HOME/$f"
+  done
+  set_env QZHAN_IMAGE "$old_image"
+  dc stop jobs site >/dev/null 2>&1 || true
+  restore_from "$before"
+  dc up -d || true
+  wait_ready "$cur" 180 || die "退回以后也没起来：请看 qzhan logs，或者到项目主页提问题（备份在 $before）"
+  die "已经退回 $cur。新版本的问题请看 qzhan logs site，或者到项目主页提问题。"
+}
+
+case "${1:-help}" in
+  status) dc ps; say "版本：$(version_of "$QZHAN_HOME")" ;;
+  logs) shift; dc logs --tail=200 -f "$@" ;;
+  owner-key) dc exec -T site bun /opt/qzhan/start.ts owner-key ;;
+  forget-owner-key) need_root; dc exec -T site bun /opt/qzhan/start.ts forget-owner-key ;;
+  backup) need_root; cmd_backup "${2:-}" >/dev/null ;;
+  restore) cmd_restore "${2:-}" ;;
+  update) cmd_update "${2:-}" ;;
+  start) need_root; dc up -d || true; wait_ready "" 240 && say "网站起来了" || die "网站没起来：qzhan logs site" ;;
+  stop) need_root; dc stop ;;
+  restart) need_root; dc restart ;;
+  version) version_of "$QZHAN_HOME" ;;
+  help|-h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "不认识的命令：$1（qzhan help 看全部）" ;;
+esac

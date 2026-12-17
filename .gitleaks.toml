@@ -1,0 +1,15 @@
+# gitleaks 的设置：默认规则全开，只放过测试里一看就是假的钥匙（真钥匙照样拦）。
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "测试里假的钥匙：只在 server/tests/ 里，而且长得就是假的"
+condition = "AND"
+paths = ['''(^|/)server/tests/''']
+regexTarget = "line"
+regexes = ['''0123456789|abcdef|_test_|test-|for_tests|wrong-key|legacy-|child-secret|eyJzdWIiOiIxMjM0NTY3ODkwIn0''']
+
+[[allowlists]]
+description = "出厂店主密钥的哈希：不是钥匙，是「还没人领过」的记号（server/src/actions.ts）"
+regexTarget = "line"
+regexes = ['''const FACTORY_OWNER_KEY_HASH = "[0-9a-f]{64}";''']

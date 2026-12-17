@@ -1,0 +1,16 @@
+{
+  "name": "aiqq",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "build": "bun run --cwd server build && bun run --cwd web build",
+    "build:server": "bun run --cwd server build",
+    "build:web": "bun run --cwd web build",
+    "typecheck:web": "bun run --cwd web typecheck",
+    "test": "bun test --cwd server --timeout 120000"
+  }
+}

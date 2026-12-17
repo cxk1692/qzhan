@@ -1,0 +1,51 @@
+# 打 v* 标签（例如 v0.1.0）时：先跑检查，再打 amd64 + arm64 镜像推到 GHCR，做安装包和 sha256，
+# 建 GitHub 发布页（安装包、sha256、填好版本的 install.sh 和 qzhan update 读的 latest.txt）；配了 Cloudflare 钥匙时另放一份到自己的镜像站。
+name: release
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: read
+jobs:
+  scan:
+    uses: ./.github/workflows/scan.yml
+    secrets: inherit
+  ci:
+    uses: ./.github/workflows/ci.yml
+  release:
+    needs: [scan, ci]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # 建发布页
+      packages: write # 推镜像
+    env:
+      VERSION: ${{ github.ref_name }}
+      IMAGE: ghcr.io/${{ github.repository_owner }}/qzhan
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: 版本号的样子
+        run: '[[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - name: 打镜像并推送（amd64 + arm64）
+        id: image
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker run --privileged --rm mirror.gcr.io/tonistiigi/binfmt:latest@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 --install arm64
+          docker buildx create --use --name qzhan
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --build-arg QZHAN_VERSION="$VERSION" \
+            --label org.opencontainers.image.source="https://github.com/${{ github.repository }}" \
+            --metadata-file meta.json --push -t "$IMAGE:$VERSION" .
+          echo "digest=$(jq -r '."containerimage.digest"' meta.json)" >> "$GITHUB_OUTPUT"
+      - name: 安装包、sha256、install.sh、latest.txt
+        run: bash scripts/make-release.sh "$VERSION" "$IMAGE:$VERSION@${{ steps.image.outputs.digest }}" "${{ github.repository }}"
+      - name: GitHub 发布页
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$VERSION" dist/qzhan.tar.gz dist/qzhan.tar.gz.sha256 dist/site/install.sh dist/site/latest.txt --title "Q站 $VERSION" --notes-file CHANGELOG.md --verify-tag
+      - name: 放到 get.aiqq.io（没配 Cloudflare 钥匙就跳过）
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "没有 CLOUDFLARE_API_TOKEN，跳过"; exit 0; fi
+          npx --yes wrangler@4 pages deploy dist/site --project-name qzhan-get --branch main --commit-dirty=true

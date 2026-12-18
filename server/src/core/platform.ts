@@ -117,6 +117,9 @@ export function shopIntroRefusal(ctx: Ctx, text: string): string {
  * Keep the platform's rules on the shelf: taken-down products and products that hit the word list (not approved by
  * the platform) are made unsellable. Run when a new state arrives and after every admin change in a hosted shop.
  */
+type SpecText = { id: number; name: string; description: string | null; intro: string | null; brand: string | null; brand_desc: string | null };
+const specText = (sp: SpecText) => `${sp.brand ?? ""} ${sp.brand_desc ?? ""} ${sp.name} ${sp.description ?? ""} ${sp.intro ?? ""}`;
+
 export function enforcePlatformRules(ctx: Ctx): { takenDown: number[]; held: number[] } {
   const out = { takenDown: [] as number[], held: [] as number[] };
   if (!isHostedShop()) return out;
@@ -125,13 +128,14 @@ export function enforcePlatformRules(ctx: Ctx): { takenDown: number[]; held: num
   const approved = new Set(s?.approved ?? []);
   const words = s?.blockedWords ?? [];
   const db = sq(ctx);
-  const specs = db.query("SELECT id, name, description, intro FROM specs WHERE is_sellable = 1").all() as { id: number; name: string; description: string | null; intro: string | null }[];
+  // the product's own name and description count too: a 禁售词 in the product name holds every spec of it
+  const specs = db.query("SELECT s.id, s.name, s.description, s.intro, b.name brand, b.description brand_desc FROM specs s LEFT JOIN brands b ON b.id = s.brand_id WHERE s.is_sellable = 1").all() as SpecText[];
   let review = reviewList(ctx).filter((r) => !approved.has(r.specId));
   // 单店版: the list is the owner's; a product that no longer hits it (the owner changed it or the list) leaves the list
   if (isSelfHosted()) {
     const still = (r: ReviewItem) => {
-      const sp = db.query("SELECT name, description, intro FROM specs WHERE id = ?").get(r.specId) as { name: string; description: string | null; intro: string | null } | null;
-      return !!sp && blockedWordsIn(`${sp.name} ${sp.description ?? ""} ${sp.intro ?? ""}`, words).length > 0;
+      const sp = db.query("SELECT s.id, s.name, s.description, s.intro, b.name brand, b.description brand_desc FROM specs s LEFT JOIN brands b ON b.id = s.brand_id WHERE s.id = ?").get(r.specId) as SpecText | null;
+      return !!sp && blockedWordsIn(specText(sp), words).length > 0;
     };
     review = review.filter(still);
   }
@@ -143,7 +147,7 @@ export function enforcePlatformRules(ctx: Ctx): { takenDown: number[]; held: num
       continue;
     }
     if (approved.has(sp.id) || !words.length) continue;
-    const hit = blockedWordsIn(`${sp.name} ${sp.description ?? ""} ${sp.intro ?? ""}`, words);
+    const hit = blockedWordsIn(specText(sp), words);
     if (!hit.length) continue;
     db.query("UPDATE specs SET is_sellable = 0 WHERE id = ?").run(sp.id);
     out.held.push(sp.id);

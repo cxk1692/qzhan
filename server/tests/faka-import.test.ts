@@ -4,12 +4,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stepUpNeeded } from "../src/auth";
 import { ACTION_CATEGORIES } from "../src/core/action_categories";
-import { readFakaBackup, readSqlDump, writeFaka, type FakaData } from "../src/modules/faka_import";
+import { FAKA_MAX_UNPACKED, FAKA_MAX_ZIP_FILES, readFakaBackup, readSqlDump, writeFaka, type FakaData } from "../src/modules/faka_import";
 import type { Ctx } from "../src/space-sdk";
 import { zipFiles } from "../src/zip";
 import { OWNER_KEY, startServer, type TestServer } from "./helpers";
@@ -27,6 +27,9 @@ CREATE TABLE ` + "`acg_category`" + String.raw` (
   "CREATE TABLE `acg_card` (\n  `id` int unsigned NOT NULL AUTO_INCREMENT,\n  `owner` int unsigned NOT NULL DEFAULT '0',\n  `commodity_id` int unsigned NOT NULL,\n  `secret` varchar(760) NOT NULL,\n  `status` tinyint unsigned NOT NULL DEFAULT '0',\n  `race` varchar(32) DEFAULT NULL,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB;\n" +
   "INSERT INTO `acg_card` VALUES (1,0,1,'PLUS-0001',0,NULL),(2,0,1,'PLUS-0002\\\\x',0,NULL),(3,0,1,'PLUS-SOLD',1,NULL),(4,0,2,'GROK-M-1',0,'月卡'),(5,0,2,'GROK-Q-1',0,'季卡'),(6,0,2,'GROK-OLD',0,'旧种类'),(7,7,5,'SUB-1',0,NULL),(8,0,6,'OFF-1',0,NULL);\n" +
   "INSERT INTO `acg_order` VALUES (1,'buyer@example.com','secret stuff');\n";
+
+// the same shop with one more product that hits the default 禁售词 (反代)
+const ACG_HELD = ACG + "INSERT INTO `acg_commodity` VALUES (7,1,'Claude 反代 API','',20.00,0.00,1,0,'GGGG',1,NULL,'[]','');\n";
 
 function djnDb(): Buffer {
   const dir = mkdtempSync(join(tmpdir(), "djn-"));
@@ -120,6 +123,30 @@ describe("reading the backups", () => {
     expect(readFakaBackup(Buffer.from("SQLite format 3\0garbage"))).toStartWith("bad_backup:");
     expect(readFakaBackup(zipFiles([{ name: "a.txt", data: "x" }]))).toStartWith("bad_backup: 这个 ZIP 里没有");
   });
+  test("a packed file is opened only up to a limit: no unpacking bombs", () => {
+    // a .gz that would unpack past the limit is refused, not unpacked
+    const bomb = Bun.gzipSync(Buffer.alloc(FAKA_MAX_UNPACKED + 1));
+    expect(bomb.length).toBeLessThan(1024 * 1024);
+    expect(readFakaBackup(Buffer.from(bomb))).toStartWith("bad_backup: 这个 .gz 解开以后超过 200 MB");
+    // the same inside a .zip
+    expect(readFakaBackup(zipFiles([{ name: "shop.sql", data: Buffer.alloc(FAKA_MAX_UNPACKED + 1) }]))).toStartWith("bad_backup: ZIP 里的备份解不开");
+    // a .zip listing too many files
+    const many = Array.from({ length: FAKA_MAX_ZIP_FILES + 1 }, (_, i) => ({ name: `f${i}.txt`, data: "x" }));
+    expect(readFakaBackup(zipFiles([{ name: "shop.sql", data: ACG }, ...many]))).toStartWith("bad_backup: 这个 ZIP 里文件太多");
+  });
+  test("a SQLite file is only read: its own triggers or views never run, nothing is written to it", () => {
+    const dir = mkdtempSync(join(tmpdir(), "djn-evil-"));
+    const path = join(dir, "evil.db");
+    writeFileSync(path, djnDb());
+    const db = new Database(path);
+    db.exec("CREATE TABLE seen (n INTEGER); CREATE TRIGGER t AFTER INSERT ON products BEGIN INSERT INTO seen VALUES (1); END; CREATE VIEW v AS SELECT * FROM products;");
+    db.close();
+    const before = readFileSync(path);
+    const d = readFakaBackup(before) as FakaData;
+    expect(d.products.map((p) => p.name)).toEqual(["ChatGPT Plus", "代充"]);
+    expect(readFileSync(path).equals(before)).toBe(true);
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 describe("a failure halfway takes out what this import made", () => {
@@ -173,15 +200,19 @@ describe("搬家 into a 单店版 shop", () => {
     expect((await hosted.call("adminImportFakaBackup", { apiKey: OWNER_KEY, fileBase64: Buffer.from(ACG).toString("base64") })).reason).toStartWith("self_hosted_only");
   }, 30_000);
   test("looking first writes nothing and says what will come and what won't", async () => {
-    const r = await s.call("adminImportFakaBackup", { apiKey: OWNER_KEY, fileBase64: Buffer.from(ACG).toString("base64"), dryRun: true });
+    const r = await s.call("adminImportFakaBackup", { apiKey: OWNER_KEY, fileBase64: Buffer.from(ACG_HELD).toString("base64"), dryRun: true });
     expect([r.ok, r.reason, r.plan.from]).toEqual([true, "ok", "异次元发卡"]);
-    expect(r.plan.counts).toEqual({ 分类: 1, 商品: 5, 规格: 6, 卡密: 6 });
+    expect(r.plan.counts).toEqual({ 分类: 1, 商品: 6, 规格: 7, 卡密: 6 });
+    // what the 禁售词 will hold back is named before anything is written, with the word
+    expect(r.plan.warnings[0]).toBe("有 1 个商品碰到了禁售词，搬过来先不上架：「Claude 反代 API」（碰到：反代）。改好了再上架，或者到「更多功能 › 安全 › 风控」改禁售词");
     expect(r.plan.warnings.join("\n")).toMatch(/1 个价格带小数[\s\S]*1 个商品是从别家店对接来的[\s\S]*1 张卡密不搬[\s\S]*订单、会员和余额/);
     expect(n("SELECT COUNT(*) n FROM brands")).toBe(0);
   }, 30_000);
   test("moving: products, specs at whole yuan, the cards sealed with this shop's key, off-sale stays off; a second time is refused", async () => {
-    const r = await s.call("adminImportFakaBackup", { apiKey: OWNER_KEY, fileBase64: Buffer.from(Bun.gzipSync(Buffer.from(ACG))).toString("base64"), dryRun: false });
+    const r = await s.call("adminImportFakaBackup", { apiKey: OWNER_KEY, fileBase64: Buffer.from(Bun.gzipSync(Buffer.from(ACG_HELD))).toString("base64"), dryRun: false });
     expect([r.ok, r.reason]).toEqual([true, "ok"]);
+    // held by the 禁售词: named, with why, once
+    expect(r.plan.warnings.filter((w: string) => w.includes("禁售词"))).toEqual(["有 1 个规格碰到了禁售词，先没上架：「Claude 反代 API · 默认」（碰到：反代）。改好了再上架（禁售词在「更多功能 › 安全 › 风控」里可以改）"]);
     const specs = s.db.query("SELECT b.name brand, s.name spec, s.price_yuan price, s.inventory_mode mode, s.is_sellable on_sale FROM specs s JOIN brands b ON b.id = s.brand_id ORDER BY s.id").all();
     expect(specs).toEqual([
       { brand: "ChatGPT Plus 月卡", spec: "默认", price: 120, mode: "pool", on_sale: 1 },
@@ -190,7 +221,10 @@ describe("搬家 into a 单店版 shop", () => {
       { brand: "人工代开", spec: "默认", price: 50, mode: "unlimited", on_sale: 1 },
       { brand: "对接来的", spec: "默认", price: 30, mode: "unlimited", on_sale: 1 },
       { brand: "停售的", spec: "默认", price: 8, mode: "pool", on_sale: 0 },
+      { brand: "Claude 反代 API", spec: "默认", price: 20, mode: "unlimited", on_sale: 0 },
     ]);
+    // the 卡密 never reach the log or the audit
+    expect(JSON.stringify(s.db.query("SELECT * FROM audit_log").all())).not.toMatch(/PLUS-0001|GROK-M-1/);
     expect(n("SELECT COUNT(*) n FROM categories WHERE name = 'AI 会员'")).toBe(1);
     expect(n("SELECT COUNT(*) n FROM voucher_codes")).toBe(6);
     const row = s.db.query("SELECT code FROM voucher_codes WHERE code_hash = ?").get(createHash("sha256").update("GROK-OLD").digest("hex")) as { code: string } | null;

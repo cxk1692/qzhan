@@ -9,6 +9,7 @@ import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 import { sq } from "../core/db";
 import type { Ctx } from "../space-sdk";
 import { zipEntries } from "../zip";
@@ -221,18 +222,25 @@ function fromDjn(t: Map<string, Rows>): FakaData {
 
 const DJN_TABLES = new Set(["categories", "products", "product_skus", "card_secrets"]);
 /** what's in the file: a backup we can read, or why not */
+/** the most a backup may be once unpacked (a .zip / .gz is opened only up to this), and the most files a .zip may list */
+export const FAKA_MAX_UNPACKED = 200 * 1024 * 1024;
+export const FAKA_MAX_ZIP_FILES = 1000;
 export function readFakaBackup(file: Buffer): FakaData | string {
   let buf = file;
   // a .zip: the first .sql / .db / .sqlite inside
   if (buf.length > 4 && buf.readUInt32LE(0) === 0x04034b50) {
-    const entries = zipEntries(buf, 200 * 1024 * 1024);
+    const entries = zipEntries(buf, FAKA_MAX_UNPACKED);
+    if (entries && entries.size > FAKA_MAX_ZIP_FILES) return `bad_backup: 这个 ZIP 里文件太多（超过 ${FAKA_MAX_ZIP_FILES} 个），只把数据库备份那一个文件打包再传`;
     const hit = entries ? [...entries].find(([k]) => /\.(sql|db|sqlite3?)$/i.test(k) && !k.includes("__MACOSX")) : undefined;
-    const got = hit?.[1]();
-    if (!got) return "bad_backup: 这个 ZIP 里没有数据库备份（.sql 或 .db 文件）";
+    if (!hit) return "bad_backup: 这个 ZIP 里没有数据库备份（.sql 或 .db 文件）";
+    const got = hit[1]();
+    if (!got) return "bad_backup: ZIP 里的备份解不开，或者解开以后超过 200 MB：重新打包一次，或者只导出商品、分类、卡密这几张表";
     buf = got;
   }
   if (buf.length > 2 && buf[0] === 0x1f && buf[1] === 0x8b) {
-    try { buf = Buffer.from(Bun.gunzipSync(buf)); } catch { return "bad_backup: 这个 .gz 文件解不开，可能没下载完整，重新下载一次"; }
+    try { buf = gunzipSync(buf, { maxOutputLength: FAKA_MAX_UNPACKED }); } catch (e) {
+      return (e as { code?: string }).code === "ERR_BUFFER_TOO_LARGE" ? "bad_backup: 这个 .gz 解开以后超过 200 MB，太大了：只导出商品、分类、卡密这几张表再传" : "bad_backup: 这个 .gz 文件解不开，可能没下载完整，重新下载一次";
+    }
   }
   if (buf.subarray(0, 16).toString("latin1") === "SQLite format 3\0") return readSqliteFile(buf);
   const sql = buf.toString("utf8");
@@ -251,6 +259,9 @@ function readSqliteFile(buf: Buffer): FakaData | string {
     writeFileSync(path, buf);
     const db = new Database(path, { readonly: true });
     try {
+      // someone else's file: nothing in its schema may run code, and nothing is written
+      db.run("PRAGMA trusted_schema = OFF");
+      db.run("PRAGMA query_only = ON");
       const have = new Set((db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name));
       if (!have.has("products") || !have.has("card_secrets")) return "bad_backup: 这个 .db 文件不是独角数卡 Next 的数据库（里面没有商品和卡密表）";
       const t = new Map<string, Rows>();

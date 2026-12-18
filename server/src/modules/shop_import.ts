@@ -7,7 +7,8 @@
 // (the owner fills in the keys again), partners and wholesalers get new keys, old order-lookup links stop working.
 // Legal documents stay this shop's own (the hosted ones name Q站 as the technical service), the audit log starts afresh.
 import { Actions, audit, checkScope } from "../actions";
-import { enforcePlatformRules } from "../core/platform";
+import { blockedWordsIn, enforcePlatformRules, reviewList } from "../core/platform";
+import { currentPlan } from "../core/plan";
 import { fakaPlan, readFakaBackup, writeFaka } from "./faka_import";
 import { sq } from "../core/db";
 import { isSelfHosted } from "../core/hosted";
@@ -161,6 +162,11 @@ export async function importShopPack(ctx: Ctx, file: Buffer, dryRun: boolean): P
   return { ok: true, plan };
 }
 
+/** the first 20 of a list, and how many more */
+function listSome(items: string[]): string {
+  return items.length > 20 ? `${items.slice(0, 20).join("、")} 等 ${items.length} 个` : items.join("、");
+}
+
 const planOut = z.object({ shop: z.string(), exportedAt: z.string(), counts: z.record(z.string(), z.number()), settings: z.number(), warnings: z.array(z.string()) });
 const empty = { shop: "", exportedAt: "", counts: {}, settings: 0, warnings: [] };
 
@@ -193,6 +199,13 @@ export const ShopImportActions = {
       if (typeof data === "string") return { ok: false, reason: data, plan: none };
       if (!data.products.length) return { ok: false, reason: "empty_backup: 备份里没有商品", plan: none };
       const plan = fakaPlan(data);
+      // what the 禁售词 will hold back, named before anything is written
+      const words = currentPlan(ctx).state?.blockedWords ?? [];
+      const willHold = words.length ? data.products.flatMap((p) => {
+        const hit = blockedWordsIn(`${p.name} ${p.description} ${p.specs.map((s) => s.name).join(" ")}`, words);
+        return hit.length ? [`「${p.name}」（碰到：${hit.join("、")}）`] : [];
+      }) : [];
+      if (willHold.length) plan.warnings.unshift(`有 ${willHold.length} 个商品碰到了禁售词，搬过来先不上架：${listSome(willHold)}。改好了再上架，或者到「更多功能 › 安全 › 风控」改禁售词`);
       const db = sq(ctx);
       if (MUST_BE_EMPTY.some((t) => (db.query(`SELECT COUNT(*) n FROM ${t}`).get() as { n: number }).n > 0)) return { ok: false, reason: "shop_not_empty: 这家店已经有商品、卡密或订单了。搬家只能搬进一家新装好的店，免得两边的数据混在一起", plan };
       if (args.dryRun) return { ok: true, reason: "ok", plan };
@@ -205,8 +218,16 @@ export const ShopImportActions = {
       const w = await writeFaka(ctx, data, run);
       if (!w.ok) return { ok: false, reason: w.reason, plan };
       try { enforcePlatformRules(ctx); } catch { /* the jobs do it again within minutes */ }
-      const held = w.wanted.filter((id) => !(db.query("SELECT is_sellable v FROM specs WHERE id = ?").get(id) as { v: number } | null)?.v).length;
-      if (held) plan.warnings.unshift(`有 ${held} 个规格碰到了禁售词，先没上架：到「商品」里看是哪几个，改好了再上架（禁售词在「更多功能 › 安全 › 风控」里可以改）`);
+      // after: exactly which specs were held and why (the same list 「风控」 shows)
+      if (willHold.length) plan.warnings.shift();
+      const why = new Map(reviewList(ctx).map((r) => [r.specId, r.words]));
+      const held = w.wanted.flatMap((id) => {
+        const sp = db.query("SELECT s.is_sellable v, s.name n, b.name p FROM specs s LEFT JOIN brands b ON b.id = s.brand_id WHERE s.id = ?").get(id) as { v: number; n: string; p: string | null } | null;
+        if (!sp || sp.v) return [];
+        const hit = why.get(id);
+        return [`「${sp.p ? `${sp.p} · ` : ""}${sp.n}」${hit?.length ? `（碰到：${hit.join("、")}）` : ""}`];
+      });
+      if (held.length) plan.warnings.unshift(`有 ${held.length} 个规格碰到了禁售词，先没上架：${listSome(held)}。改好了再上架（禁售词在「更多功能 › 安全 › 风控」里可以改）`);
       await audit(ctx, auth.caller.operatorType, "shop.data_imported", "shop", { from: plan.from, counts: plan.counts }, { operatorType: auth.caller.operatorType, operatorId: auth.caller.operatorId });
       return { ok: true, reason: "ok", plan };
     },

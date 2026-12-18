@@ -417,7 +417,7 @@ async function dispatchAction(req: Request, ownerMay = false): Promise<Response>
   if (!isPlainObject(parsedBody)) return badInput("body must be a JSON object");
   const body = parsedBody as { action?: unknown; args?: unknown };
   if (typeof body.action !== "string" || !body.action) return badInput("action must be a non-empty string");
-  if (raw.length > MAX_BODY_BYTES && body.action !== "adminImportShopPack") return Response.json({ error: "payload_too_large" }, { status: 413 });
+  if (raw.length > MAX_BODY_BYTES && body.action !== "adminImportShopPack" && body.action !== "adminImportFakaBackup") return Response.json({ error: "payload_too_large" }, { status: 413 });
   if (body.args !== undefined && body.args !== null && !isPlainObject(body.args)) return badInput("args must be a JSON object");
   const name = body.action;
   const def = Object.hasOwn(AllActions, name) && !INTERNAL_ONLY_ACTIONS.has(name) ? AllActions[name] : undefined;

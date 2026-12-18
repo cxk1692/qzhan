@@ -270,7 +270,7 @@ export function stepUpNeeded(actionName: string, args: Record<string, unknown>):
   if (actionName === "adminDeleteAgent" && args.dryRun === true) return false;
   if (STEP_UP_ACTIONS.has(actionName)) return true;
   // 单店版搬家: looking at what a file holds needs nothing, writing it into the shop needs a fresh code
-  if (actionName === "adminImportShopPack") return args.dryRun !== true;
+  if (actionName === "adminImportShopPack" || actionName === "adminImportFakaBackup") return args.dryRun !== true;
   // AI 托管: saying yes to an AI's request is a refund or a confirmed payment by another door; saying no needs nothing
   if (actionName === "adminAiRequestDecide") return args.approve === true;
   // AI 运营密钥: stopping a key is one click; enabling it or widening it (expiry, IP, cap) needs a fresh code

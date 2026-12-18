@@ -42,6 +42,7 @@ export const ACTION_CATEGORIES: Record<string, ActionCategory> = {
   adminExportShopData: "admin_read",
   // 单店版搬家 (modules/shop_import.ts): writes a whole shop in, owner only
   adminImportShopPack: "owner_only",
+  adminImportFakaBackup: "owner_only",
   adminBrief: "admin_read", adminDismissSetupChecklist: "admin_write",
   adminPaymentDirectory: "admin_read", adminPayConnect: "admin_write",
   adminPayCards: "admin_read", adminPayCardSave: "admin_write", adminPayCardSwitch: "admin_write", // 收款卡片 (后台重整第 5 步)

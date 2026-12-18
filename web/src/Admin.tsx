@@ -58,7 +58,7 @@ import { IncomeSummary } from "./admin/IncomeSummary"; // 收入页最上面 (�
 import { isDujiaoNextUrl, isYiciyuanUrl, SupplyBindPanel, SupplyProtocolNote } from "./admin/SupplyBind"; // 货源平台 › 开始用、用在哪些商品 (2026-11-10)
 import { ShopLookPage } from "./admin/ShopLookPage"; // 外观：先选店铺样式（单页版 / 商城版），再选配色 (2026-11-09)
 import { ShopExport } from "./ShopExport"; // 导出全部数据 (B 端清单第 2b 步)
-import { ShopImport } from "./ShopImport"; // 单店版搬家
+import { FakaImport, ShopImport } from "./ShopImport"; // 单店版搬家
 import { RetailCloseCard } from "./RetailClose"; // 停止零售 (B 端清单第 0 步)
 import { BrandCoverUpload } from "./BrandCover"; // 商品主图
 
@@ -2405,7 +2405,7 @@ export function AdminApp() {
             <div className="adm-orders">
               <div className="adm-prod-head"><h1>数据导出</h1></div>
               <ShopExport />
-              {isSelfHosted() ? <ShopImport /> : null}
+              {isSelfHosted() ? <><ShopImport /><FakaImport /></> : null}
             </div>
           )}
           {page === "aisupport" && <AiSupportAdmin />}

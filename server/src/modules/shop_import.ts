@@ -6,11 +6,13 @@
 // The pictures the export carries (图片/) go into this shop's upload folders. What never comes along: the export never had passwords, key hashes or secret settings, so receiving methods arrive switched off
 // (the owner fills in the keys again), partners and wholesalers get new keys, old order-lookup links stop working.
 // Legal documents stay this shop's own (the hosted ones name Q站 as the technical service), the audit log starts afresh.
-import { audit, checkScope } from "../actions";
+import { Actions, audit, checkScope } from "../actions";
+import { enforcePlatformRules } from "../core/platform";
+import { fakaPlan, readFakaBackup, writeFaka } from "./faka_import";
 import { sq } from "../core/db";
 import { isSelfHosted } from "../core/hosted";
 import { settingDef, validateSetting } from "../core/settings_registry";
-import { defineAction, z, type Ctx } from "../space-sdk";
+import { defineAction, z, type ActionDef, type Ctx } from "../space-sdk";
 import { encryptVoucherCode, hashVoucherCode } from "../voucher_crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -175,6 +177,38 @@ export const ShopImportActions = {
       if (!r.ok) return { ok: false, reason: r.reason, plan: empty };
       if (!args.dryRun) await audit(ctx, auth.caller.operatorType, "shop.data_imported", "shop", { from: r.plan.shop, exportedAt: r.plan.exportedAt, counts: r.plan.counts, settings: r.plan.settings }, { operatorType: auth.caller.operatorType, operatorId: auth.caller.operatorId });
       return { ok: true, reason: "ok", plan: r.plan };
+    },
+  }),
+  // 从异次元发卡、独角数卡 Next 搬来 (modules/faka_import.ts): their database backup, looked at first, written with a fresh code
+  adminImportFakaBackup: defineAction({
+    request: z.object({ apiKey: z.string(), fileBase64: z.string().min(1), dryRun: z.boolean().default(true) }),
+    response: z.object({ ok: z.boolean(), reason: z.string(), plan: z.object({ from: z.string(), counts: z.record(z.string(), z.number()), warnings: z.array(z.string()) }) }),
+    async handler(ctx, args) {
+      const none = { from: "", counts: {}, warnings: [] };
+      if (!isSelfHosted()) return { ok: false, reason: "self_hosted_only: 搬家只在 Q站 单店版里用", plan: none };
+      const auth = await checkScope(ctx, args.apiKey, "export:sensitive", "adminImportFakaBackup");
+      if (!auth.ok) return { ok: false, reason: auth.reason, plan: none };
+      if (!auth.caller.isOwner) return { ok: false, reason: "forbidden: 只有店主能搬家", plan: none };
+      const data = readFakaBackup(Buffer.from(args.fileBase64, "base64"));
+      if (typeof data === "string") return { ok: false, reason: data, plan: none };
+      if (!data.products.length) return { ok: false, reason: "empty_backup: 备份里没有商品", plan: none };
+      const plan = fakaPlan(data);
+      const db = sq(ctx);
+      if (MUST_BE_EMPTY.some((t) => (db.query(`SELECT COUNT(*) n FROM ${t}`).get() as { n: number }).n > 0)) return { ok: false, reason: "shop_not_empty: 这家店已经有商品、卡密或订单了。搬家只能搬进一家新装好的店，免得两边的数据混在一起", plan };
+      if (args.dryRun) return { ok: true, reason: "ok", plan };
+      const run = async (name: string, a: Record<string, unknown>) => {
+        const def = (Actions as unknown as Record<string, ActionDef>)[name]!;
+        const parsed = def.request.safeParse({ ...a, apiKey: args.apiKey });
+        if (!parsed.success) return { ok: false, reason: `bad_input: ${parsed.error.issues[0]?.path.join(".") ?? ""} ${parsed.error.issues[0]?.message ?? ""}` };
+        return (await def.handler(ctx, parsed.data)) as Record<string, any>;
+      };
+      const w = await writeFaka(ctx, data, run);
+      if (!w.ok) return { ok: false, reason: w.reason, plan };
+      try { enforcePlatformRules(ctx); } catch { /* the jobs do it again within minutes */ }
+      const held = w.wanted.filter((id) => !(db.query("SELECT is_sellable v FROM specs WHERE id = ?").get(id) as { v: number } | null)?.v).length;
+      if (held) plan.warnings.unshift(`有 ${held} 个规格碰到了禁售词，先没上架：到「商品」里看是哪几个，改好了再上架（禁售词在「更多功能 › 安全 › 风控」里可以改）`);
+      await audit(ctx, auth.caller.operatorType, "shop.data_imported", "shop", { from: plan.from, counts: plan.counts }, { operatorType: auth.caller.operatorType, operatorId: auth.caller.operatorId });
+      return { ok: true, reason: "ok", plan };
     },
   }),
 };

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
-import { isHostedShop, QZHAN_PROJECT_URL, QZHAN_SOURCE_URL } from "./brand";
+import { isHostedShop, QZHAN_CONTACT_X, QZHAN_PROJECT_URL, QZHAN_SOURCE_URL } from "./brand";
 import { hostedPausedFeatures } from "./adminPages";
 import { kycWhen } from "./qzKyc";
 
@@ -206,6 +206,11 @@ function AboutSelfHosted() {
         <p className="mt-1">Q站 是自由软件：你可以按 GNU 通用公共许可证第 3 版（GPL-3.0）和它的附加条款使用、修改和转发。本程序不提供任何担保，详见许可证。</p>
         <p className="mt-1">把这套程序（或改过的版本）转给别人时，要保留店铺页面上的「由 Q站 搭建」和本页的说明。</p>
         <p className="mt-2">{link(`${QZHAN_SOURCE_URL}/blob/main/LICENSE`, "许可证全文")} · {link(`${QZHAN_SOURCE_URL}/blob/main/ADDITIONAL-TERMS.md`, "附加条款")} · {link(QZHAN_SOURCE_URL, "源代码")}</p>
+      </div>
+      <div className="mt-3 rounded-[18px] border border-white/10 bg-white/[0.04] p-4 text-[13px] leading-relaxed text-white/60">
+        <p className="text-[15px] font-black text-white/85">反馈和交流</p>
+        <p className="mt-1">有建议、想交流用法，到推特找 Q站 的作者：{link(QZHAN_CONTACT_X, `@${QZHAN_CONTACT_X.split("/").pop()}`)}</p>
+        <p className="mt-1">程序出了问题，也可以到 GitHub {link(`${QZHAN_SOURCE_URL}/issues`, "提问")}。别贴钥匙、密码和顾客的资料；安全问题请私下说（{link(`${QZHAN_SOURCE_URL}/security`, "怎么私下说")}）。</p>
       </div>
     </div>
   );

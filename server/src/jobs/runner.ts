@@ -8,6 +8,8 @@
 // - a job that throws is recorded as "error"; after 3 consecutive errors an
 //   alert is sent (once a day) but the job keeps its schedule;
 // - JOBS_API_KEY must be set, otherwise every action call would be refused.
+// first: stop before anything opens the database when the shop is not set up to start (core/start_guard.ts)
+import "./start_check";
 import { JOBS, type JobDef } from "./definitions";
 import { weeklyDue } from "./schedule";
 import { notify } from "./notify";

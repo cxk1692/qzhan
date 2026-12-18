@@ -37,6 +37,13 @@ jobs:
           for i in $(seq 1 60); do docker compose exec -T site bun /opt/qzhan/start.ts health && break; sleep 3; done
           docker compose exec -T site bun /opt/qzhan/start.ts health
           test -n "$(docker compose exec -T site bun /opt/qzhan/start.ts owner-key)"
-          docker compose exec -T site bun /opt/qzhan/start.ts backup | tar -tzf - app.db secrets/keys.env
+          docker compose exec -T site bun /opt/qzhan/start.ts backup > /tmp/b.tgz
+          tar -tzf /tmp/b.tgz app.db secrets/keys.env
+          # 加了密码的备份：同一个密码解开和原来一模一样，错的密码打不开
+          { echo 'ci-backup-pass'; cat /tmp/b.tgz; } | docker compose exec -T site bun /opt/qzhan/start.ts encrypt > /tmp/b.enc
+          { echo 'ci-backup-pass'; cat /tmp/b.enc; } | docker compose exec -T site bun /opt/qzhan/start.ts decrypt | cmp - /tmp/b.tgz
+          if { echo 'wrong-pass'; cat /tmp/b.enc; } | docker compose exec -T site bun /opt/qzhan/start.ts decrypt > /dev/null; then echo "错的密码也解开了"; exit 1; fi
+          # 浏览器安全响应头
+          docker compose exec -T site bun -e 'const r = await fetch("http://127.0.0.1:3420/admin"); const h = r.headers; if (!(h.get("content-security-policy") ?? "").includes("frame-ancestors") || h.get("x-frame-options") !== "SAMEORIGIN" || h.get("x-content-type-options") !== "nosniff") { console.error([...h]); process.exit(1); }'
           docker compose logs --no-color site jobs | tail -40
           docker compose down -v

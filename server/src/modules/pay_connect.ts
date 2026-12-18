@@ -3,6 +3,7 @@ import { audit, checkScope, tellOwnerPaymentChanged } from "../actions";
 import { now, sq } from "../core/db";
 import { isHostedShop } from "../core/hosted";
 import { stateGet, stateSet } from "../core/job_state";
+import { safeEqual } from "../core/safe_equal";
 import { channels, managed, type Provider } from "../core/pay_directory";
 import { currentPlan, featureAllowed } from "../core/plan";
 import { binding, recipient, type PaymentBinding } from "../plugins/adapters/connected_pay";
@@ -194,7 +195,7 @@ export const PayConnectActions = {
       const prev = pending(ctx, owner);
       if (args.op === "enable") {
         const c = prev?.binding;
-        if (!prev || !c || !prev.token || prev.token !== args.token) return fail(restart);
+        if (!prev || !c || !prev.token || !safeEqual(prev.token, String(args.token ?? ""))) return fail(restart);
         const ids = [...new Set(args.specIds)];
         if (!ids.length || !args.accepted) return fail("请核对收款人并选择已获批的商品");
         if ((await recipient(c)) !== c.recipient) return fail("收款账户或已签约权限有变化，请重新连接");

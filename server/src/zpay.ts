@@ -3,6 +3,7 @@
 // 手续费 2% 由用户承担：实付金额 = 订单金额 × 1.02。
 
 import { createHash } from "node:crypto";
+import { safeEqual } from "./core/safe_equal";
 
 export const ZPAY_FEE_RATE = 0.02;
 
@@ -38,7 +39,7 @@ export function signParams(params: Record<string, string>, key: string): string 
 export function verifyCallback(params: Record<string, string>, key: string): boolean {
   const given = (params["sign"] ?? "").toLowerCase();
   if (!given) return false;
-  return signParams(params, key).toLowerCase() === given;
+  return safeEqual(signParams(params, key).toLowerCase(), given);
 }
 
 /** 含 2% 手续费的实付金额（元，保留两位小数） */

@@ -99,13 +99,17 @@ docker compose exec site bun /opt/qzhan/start.ts owner-key
 | 想做的事 | 命令 |
 | --- | --- |
 | 看看是不是都在跑 | `qzhan status` |
-| 备份整个店 | `sudo qzhan backup`（放在 `/opt/qzhan/backups`） |
+| 备份整个店 | `sudo qzhan backup`（放在 `/opt/qzhan/backups`，会问要不要设密码） |
 | 升级到最新版 | `sudo qzhan update`（先自动备份；新版本起不来会自动退回） |
 | 从备份恢复 | `sudo qzhan restore 备份文件` |
 | 看日志 | `qzhan logs site` |
 
 **备份文件里有店的加密钥匙**（卡密是加密存的，没有钥匙就打不开），请和密码一样保管，别发给别人。
 钥匙只在第一次启动时生成一次，以后永远不变。
+
+要把备份拷到别的地方（网盘、自己电脑），`sudo qzhan backup` 时一定设个密码：备份会用这个密码加密（文件名以 `.enc` 结尾），
+`sudo qzhan restore` 时会问密码，**密码忘了谁也打不开**。升级前自动做的备份不加密码，只留在这台服务器上（最多 10 份）。
+用定时任务备份时没法输密码，可以设 `QZHAN_BACKUP_PASSWORD_FILE=/root/qzhan-backup-password`（只有 root 能读的文件，第一行是密码）。
 
 ## 从独角数卡、异次元搬过来
 
@@ -121,6 +125,11 @@ docker compose exec site bun /opt/qzhan/start.ts owner-key
 [店主手册](docs/owner-guide.md)：开好店以后做什么、每个功能在后台哪里。后台左边的「店主手册」也打开它。
 
 [代充和收款踩过的坑](docs/pitfalls.md)：同行真遇到过的坑，每个坑写清 Q站 已经怎么防、你还要注意什么。
+
+## 反馈和交流
+
+有建议、想交流用法：推特 [@starry2023](https://x.com/starry2023)。
+程序出了问题，也可以在 [Issues](https://github.com/sanqian30006688/qzhan/issues) 提问（别贴钥匙、密码和顾客的资料）。
 
 ## 许可证
 

@@ -8,6 +8,16 @@
 	request_body {
 		max_size 10MB
 	}
+	# 浏览器安全响应头。网站自己也会加（面板反向代理时没有 Caddy）；带 ? 的只在网站没给时补上
+	header {
+		# 只走 HTTPS（这个域名的证书由 Caddy 自动续期）
+		Strict-Transport-Security "max-age=31536000"
+		# 别的网站不能把店铺和后台嵌进框里（防点击劫持）
+		?X-Frame-Options "SAMEORIGIN"
+		?X-Content-Type-Options "nosniff"
+		?Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
 	reverse_proxy site:3420 {
 		# 网站只认这一个头里的访客地址（访客自己发来的同名头会被盖掉）
 		header_up X-Real-IP {remote_host}

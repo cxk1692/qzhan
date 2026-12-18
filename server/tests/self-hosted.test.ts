@@ -242,7 +242,11 @@ describe("the 单店版 owner guide", () => {
     expect(bad.map((p) => p.join(" › "))).toEqual([]);
   });
   test("it leaves out what only a Q站-hosted shop has", () => {
-    for (const w of ["问助手", "实名认证", "qqai.app", "BBpay", "推特", "按单付费", "Telegram 提醒", "全网比价", "拿货", "今日行情", "同行动态", "工作人员"]) expect(guide).not.toContain(w);
+    // the one place 推特 may appear: the maintainer's own contact for feedback (README 「反馈和交流」, 关于 page)
+    const contact = "到推特找 Q站 的作者：[@starry2023](https://x.com/starry2023)";
+    expect(guide.split(contact).length).toBe(2);
+    const rest = guide.split(contact).join("");
+    for (const w of ["问助手", "实名认证", "qqai.app", "BBpay", "推特", "按单付费", "Telegram 提醒", "全网比价", "拿货", "今日行情", "同行动态", "工作人员"]) expect(rest).not.toContain(w);
     expect(guide).not.toMatch(/(?<!手)续费/); // 手续费 is a payment's own fee
     expect(guide).toContain("## Stripe 开通说明");
     for (const w of ["问助手", "实名认证", "qqai.app", "BBpay", "推特", "工作人员"]) expect(pitfalls).not.toContain(w);

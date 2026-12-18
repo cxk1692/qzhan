@@ -45,6 +45,8 @@ export function isSelfHosted(): boolean {
 /** 单店版: the project's home page, linked from 「由 Q站 搭建」 (ADDITIONAL-TERMS.md 1), and its source code. The server's copy: core/brand.ts. */
 export const QZHAN_PROJECT_URL = "https://aiqq.io";
 export const QZHAN_SOURCE_URL = "https://github.com/sanqian30006688/qzhan";
+/** 单店版 「关于」 › 反馈和交流: the maintainer's own X account, for owners' feedback (README 「反馈和交流」 too) */
+export const QZHAN_CONTACT_X = "https://x.com/starry2023";
 /** What the admin calls the shop itself: 「本店」 in a hosted shop, 「主站」 on aiqq.io (which also has agent sites). */
 export function siteWord(): string {
   return isHostedShop() ? "本店" : "主站";

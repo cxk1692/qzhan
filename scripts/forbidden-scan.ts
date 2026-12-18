@@ -37,6 +37,10 @@ export function ipOk(ip: string): boolean {
 /** 测试里一看就是假的钥匙（和 .gitleaks.toml 同一条规矩）：只在 server/tests/ 里放过 */
 const FAKE_IN_TESTS = /0123456789|abcdef|EXAMPLE|_test_|test-|for_tests|AAAA\\n/;
 
+/** 维护者自己要公开的联系方式（推特，「反馈和交流」）：禁止词里有这个名字，只有这几种原样写法可以出现（长的先去掉） */
+export const PUBLIC_CONTACT = ["https://x.com/starry2023", "x.com/starry2023", "@starry2023"];
+const withoutContact = (l: string) => PUBLIC_CONTACT.reduce((t, c) => t.split(c).join(""), l);
+
 export type Hit = { file: string; line: number; what: string };
 export function scan(file: string, text: string, forbidden: RegExp[]): Hit[] {
   const hits: Hit[] = [];
@@ -44,8 +48,9 @@ export function scan(file: string, text: string, forbidden: RegExp[]): Hit[] {
     const fakeOk = /(^|\/)server\/tests\//.test(file) && FAKE_IN_TESTS.test(l);
     if (!fakeOk) for (const [what, re] of KEYS) if (re.test(l)) hits.push({ file, line: i + 1, what });
     for (const m of l.match(IPV4) ?? []) if (!ipOk(m)) hits.push({ file, line: i + 1, what: "公网 IP 地址" });
+    const named = withoutContact(l);
     forbidden.forEach((re, k) => {
-      if (re.test(l)) hits.push({ file, line: i + 1, what: `禁止词第 ${k + 1} 条` });
+      if (re.test(named)) hits.push({ file, line: i + 1, what: `禁止词第 ${k + 1} 条` });
     });
   });
   return hits;

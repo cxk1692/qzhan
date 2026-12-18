@@ -55,6 +55,8 @@ export function isCrawler(userAgent: string | null | undefined): boolean {
 export function escHtml(v: string): string {
   return String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
+/** The card page has one inline script (it sends a person on to the shop) and loads nothing: its own policy, not the app's */
+const CARD_CSP = "default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 /** A value inside an inline <script>: JSON, with < > & and the line separators escaped. */
 function jsString(v: string): string {
   return JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
@@ -224,7 +226,7 @@ export async function handleShareRoute(ctx: Ctx, req: Request, url: URL, route: 
     const html = card
       ? renderCardHtml({ title: card.title, description: [priceLabel(card.priceYuan, lang), siteName, footer].filter(Boolean).join(" · "), siteName, url: `${origin}${url.pathname}${lang === "en" ? "?l=en" : ""}`, image: abs(card.image || card.logo), target: personTarget(route, agent, onAgentDomain, true), lang })
       : renderCardHtml({ title: siteName, description: footer || siteName, siteName, url: `${origin}/`, image: abs(DEFAULT_LOGO), target: "/", lang });
-    return new Response(req.method === "HEAD" ? null : html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", ...NO_STORE } });
+    return new Response(req.method === "HEAD" ? null : html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": CARD_CSP, ...NO_STORE } });
   }
   if (!routeOpen("share_redirect")) return null;
   // a person (or a crawler while the switch is off): to the app; an unknown or unsold product → the home page

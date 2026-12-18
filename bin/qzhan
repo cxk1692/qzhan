@@ -4,8 +4,8 @@
 #   qzhan logs [site|jobs|caddy]
 #   qzhan owner-key         第一次生成的店主密钥
 #   qzhan forget-owner-key  存好密钥以后，把服务器上的那份删掉
-#   qzhan backup [文件]     备份整个店（默认放 /opt/qzhan/backups）
-#   qzhan restore 文件      从备份恢复（先自动再备份一次现在的店）
+#   qzhan backup [文件]     备份整个店（默认放 /opt/qzhan/backups）；会问要不要设密码，要拷到别处的备份请设一个
+#   qzhan restore 文件      从备份恢复（先自动再备份一次现在的店）；加了密码的备份会问密码
 #   qzhan update [版本]     升级：先备份，再换新版本；新版本起不来就自动退回
 #   qzhan start | stop | restart | version
 set -euo pipefail
@@ -22,6 +22,8 @@ die() { printf '\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
 need_root() { [ "$(id -u)" = 0 ] || die "请用 root 运行（前面加 sudo）"; }
 dc() { docker compose --project-directory "$QZHAN_HOME" "$@"; }
 [ -f "$QZHAN_HOME/compose.yaml" ] || die "没找到 $QZHAN_HOME/compose.yaml：Q站 装在别的地方吗？（设置 QZHAN_HOME）"
+START_DIR="$PWD"
+here() { case "$1" in ""|/*) printf '%s' "$1" ;; *) printf '%s/%s' "$START_DIR" "$1" ;; esac; } # 你给的文件名按你运行命令时所在的目录算
 cd "$QZHAN_HOME"
 
 version_of() { sed -n 's/^QZHAN_VERSION=//p' "$1/VERSION" 2>/dev/null | head -1; }
@@ -33,6 +35,42 @@ set_env() { # set_env KEY VALUE：改 .env 里的一行（没有就加上）
   chmod 600 "$tmp"; mv "$tmp" "$QZHAN_HOME/.env"
 }
 site_running() { [ -n "$(dc ps -q --status running site 2>/dev/null)" ]; }
+in_site() { # in_site 命令…：在网站的容器里跑 start.ts（网站开着就进去跑，没开就临时起一个）
+  if site_running; then dc exec -T site bun /opt/qzhan/start.ts "$@"
+  else dc run --rm -T --no-deps site "$@"; fi
+}
+# 备份的密码（备份里有加密钥匙：拷到别处的备份要加密码）。不在终端里跑（定时任务）时可以用
+# QZHAN_BACKUP_PASSWORD_FILE 指一个只有 root 能读的文件，第一行是密码。
+password_file() {
+  [ -r "$QZHAN_BACKUP_PASSWORD_FILE" ] || die "读不到密码文件 $QZHAN_BACKUP_PASSWORD_FILE"
+  PW="$(head -n 1 "$QZHAN_BACKUP_PASSWORD_FILE")"
+  [ -n "$PW" ] || die "密码文件 $QZHAN_BACKUP_PASSWORD_FILE 是空的"
+}
+ask_new_password() { # → PW：输两遍一样才算；直接回车 = 不加密码
+  PW=""
+  if [ -n "${QZHAN_BACKUP_PASSWORD_FILE:-}" ]; then password_file; return 0; fi
+  [ -t 0 ] || return 0
+  say "给这份备份设个密码吗？要拷到网盘、自己电脑等别的地方，就一定要设。直接回车 = 不设，只放在这台服务器上。"
+  local again
+  while :; do
+    read -r -s -p "密码（至少 8 位，直接回车 = 不设）：" PW; echo >&2
+    if [ -z "$PW" ]; then say "这份备份不加密码"; return 0; fi
+    if [ "${#PW}" -lt 8 ]; then say "至少 8 位"; continue; fi
+    read -r -s -p "再输一遍：" again; echo >&2
+    [ "$PW" = "$again" ] && return 0
+    say "两遍不一样，再来一次"
+  done
+}
+ask_password() { # → PW：恢复加了密码的备份时问一遍
+  PW=""
+  if [ -n "${QZHAN_BACKUP_PASSWORD_FILE:-}" ]; then password_file; return 0; fi
+  [ -t 0 ] || die "这个备份加了密码：请在终端里运行，按提示输密码（或者设 QZHAN_BACKUP_PASSWORD_FILE）"
+  read -r -s -p "这份备份的密码：" PW; echo >&2
+  [ -n "$PW" ] || die "没输密码"
+}
+is_encrypted() { [ "$(head -c 9 "$1" 2>/dev/null)" = "QZHANENC1" ]; }
+RESTORE_TMP=""
+trap '[ -z "$RESTORE_TMP" ] || rm -f "$RESTORE_TMP"' EXIT
 wait_ready() { # wait_ready 期望的版本 秒数
   local want="$1" secs="$2" i=0 got=""
   while [ "$i" -lt "$secs" ]; do
@@ -45,20 +83,28 @@ wait_ready() { # wait_ready 期望的版本 秒数
   return 1
 }
 
-cmd_backup() { # cmd_backup [文件] [auto]
+cmd_backup() { # cmd_backup [文件] [auto|before-restore]（PW 不空就加上这个密码；自动备份从不加，只留在这台服务器上）
   mkdir -p "$BACKUPS"; chmod 700 "$BACKUPS"
-  local out="${1:-}" tag="${2:-qzhan}"
-  [ -n "$out" ] || out="$BACKUPS/$tag-$(date -u +%Y%m%d-%H%M%S).tar.gz"
+  local out="${1:-}" tag="${2:-qzhan}" pw="${PW:-}"
+  if [ -z "$out" ]; then
+    out="$BACKUPS/$tag-$(date -u +%Y%m%d-%H%M%S).tar.gz"
+    [ -z "$pw" ] || out="$out.enc"
+  fi
   local tmp="$out.part"
-  ( umask 077
-    if site_running; then dc exec -T site bun /opt/qzhan/start.ts backup > "$tmp"
-    else dc run --rm -T --no-deps site backup > "$tmp"; fi ) || { rm -f "$tmp"; die "备份失败"; }
+  ( umask 077; in_site backup > "$tmp" ) || { rm -f "$tmp"; die "备份失败"; }
   tar -tzf "$tmp" app.db secrets/keys.env >/dev/null 2>&1 || { rm -f "$tmp"; die "备份文件不完整，没有保存"; }
+  if [ -n "$pw" ]; then
+    ( umask 077; { printf '%s\n' "$pw"; cat "$tmp"; } | in_site encrypt > "$tmp.enc" ) || { rm -f "$tmp" "$tmp.enc"; die "加密码失败，没有保存"; }
+    # 用这个密码解开一遍，和原来的一模一样才保存
+    { printf '%s\n' "$pw"; cat "$tmp.enc"; } | in_site decrypt | cmp -s - "$tmp" || { rm -f "$tmp" "$tmp.enc"; die "加密码以后核对没通过，没有保存"; }
+    rm -f "$tmp"; mv "$tmp.enc" "$tmp"
+  fi
   mv "$tmp" "$out"; chmod 600 "$out"
   if [ "$tag" = auto ]; then # 自动备份只留最近 $AUTO_KEEP 份；你自己做的备份从不删
     ls -1t "$BACKUPS"/auto-*.tar.gz 2>/dev/null | tail -n +$((AUTO_KEEP + 1)) | xargs -r rm -f
   fi
-  say "备份好了：$out（里面有加密钥匙，请和密码一样保管）"
+  if [ -n "$pw" ]; then say "备份好了：$out（加了密码。恢复时要输这个密码，忘了就谁也打不开）"
+  else say "备份好了：$out（没加密码，里面有加密钥匙：只放在这台服务器上；要拷走，请再运行一次 sudo qzhan backup 并设密码）"; fi
   printf '%s\n' "$out"
 }
 
@@ -73,8 +119,16 @@ restore_from() { # 把数据卷换成这个备份（调用前已经备份过现�
 cmd_restore() {
   need_root
   local file="${1:-}"; [ -f "$file" ] || die "用法：qzhan restore 备份文件"
+  if is_encrypted "$file"; then
+    ask_password
+    mkdir -p "$BACKUPS"; chmod 700 "$BACKUPS"
+    RESTORE_TMP="$(mktemp "$BACKUPS/.restore-XXXXXX")"; chmod 600 "$RESTORE_TMP"
+    { printf '%s\n' "$PW"; cat "$file"; } | in_site decrypt > "$RESTORE_TMP" || die "密码不对，或者备份文件坏了，没有恢复"
+    file="$RESTORE_TMP"
+  fi
+  tar -tzf "$file" app.db secrets/keys.env >/dev/null 2>&1 || die "$1 不是 qzhan backup 打的完整备份"
   say "先把现在的店备份一份（万一要回来）"
-  local before; before="$(cmd_backup "" before-restore)"
+  local before; before="$(PW="" cmd_backup "" before-restore)"
   restore_from "$file"
   dc up -d || true
   wait_ready "" 180 || die "恢复以后网站没起来。现在的店在 $before，可以再 qzhan restore 回去。"
@@ -102,6 +156,12 @@ fetch_info() { # fetch_info [版本] → 设置 NEW_VERSION NEW_SHA256 NEW_URL
   [[ "$NEW_URL" =~ ^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/ ]] || die "下载地址不是 GitHub 发布页：$NEW_URL"
 }
 
+caddy_reload() { # caddy_reload 1：Caddyfile 换过了，重建正在跑的 Caddy（证书在它自己的数据卷里，不会丢）
+  [ "${1:-0}" = 1 ] || return 0
+  [ -n "$(dc ps -q --status running caddy 2>/dev/null)" ] || return 0
+  dc up -d --no-deps --force-recreate caddy >/dev/null 2>&1 || say "Caddy 没能重建：请运行 sudo qzhan restart"
+}
+
 cmd_update() {
   need_root
   local cur; cur="$(version_of "$QZHAN_HOME")"
@@ -116,8 +176,11 @@ cmd_update() {
   tar -xzf "$tmp/qzhan.tar.gz" -C "$rel" --no-same-owner
   [ "$(version_of "$rel")" = "$NEW_VERSION" ] || die "安装包里的版本号和说好的不一样，没有升级"
 
-  local before; before="$(cmd_backup "" auto)"
+  local before; before="$(PW="" cmd_backup "" auto)"
   local old_image; old_image="$(sed -n 's/^QZHAN_IMAGE=//p' .env | head -1)"
+  # Caddy 读的是装好时挂进去的那个 Caddyfile：新版本换了它，Caddy 要重建一下才用上（面板方式没开 Caddy，就不动）
+  local caddy_new=0
+  cmp -s "$QZHAN_HOME/Caddyfile" "$rel/Caddyfile" || caddy_new=1
   mkdir -p "$QZHAN_HOME/releases/$cur"
   for f in compose.yaml compose.panel.yaml Caddyfile VERSION bin/qzhan; do # 旧版本的文件留一份，退回时用
     [ -e "$QZHAN_HOME/$f" ] && [ ! -e "$QZHAN_HOME/releases/$cur/$f" ] && install -D -m "$(stat -c %a "$QZHAN_HOME/$f")" "$QZHAN_HOME/$f" "$QZHAN_HOME/releases/$cur/$f"
@@ -128,6 +191,7 @@ cmd_update() {
   set_env QZHAN_IMAGE "$(image_of "$rel")"
   dc pull --quiet site jobs caddy 2>/dev/null || dc pull site jobs || true
   dc up -d || true # 起不来的话 compose 会报错退出：下面照样检查、照样退回
+  caddy_reload "$caddy_new"
   if wait_ready "$NEW_VERSION" "${QZHAN_WAIT:-240}"; then
     say "升级好了：$NEW_VERSION。升级前的备份在 $before"
     ls -1dt "$QZHAN_HOME"/releases/v* 2>/dev/null | tail -n +4 | xargs -r rm -rf
@@ -141,6 +205,7 @@ cmd_update() {
   dc stop jobs site >/dev/null 2>&1 || true
   restore_from "$before"
   dc up -d || true
+  caddy_reload "$caddy_new"
   wait_ready "$cur" 180 || die "退回以后也没起来：请看 qzhan logs，或者到项目主页提问题（备份在 $before）"
   die "已经退回 $cur。新版本的问题请看 qzhan logs site，或者到项目主页提问题。"
 }
@@ -150,8 +215,8 @@ case "${1:-help}" in
   logs) shift; dc logs --tail=200 -f "$@" ;;
   owner-key) dc exec -T site bun /opt/qzhan/start.ts owner-key ;;
   forget-owner-key) need_root; dc exec -T site bun /opt/qzhan/start.ts forget-owner-key ;;
-  backup) need_root; cmd_backup "${2:-}" >/dev/null ;;
-  restore) cmd_restore "${2:-}" ;;
+  backup) need_root; ask_new_password; cmd_backup "$(here "${2:-}")" >/dev/null ;;
+  restore) cmd_restore "$(here "${2:-}")" ;;
   update) cmd_update "${2:-}" ;;
   start) need_root; dc up -d || true; wait_ready "" 240 && say "网站起来了" || die "网站没起来：qzhan logs site" ;;
   stop) need_root; dc stop ;;

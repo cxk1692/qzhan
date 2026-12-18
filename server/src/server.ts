@@ -84,6 +84,7 @@ import type { ActionDef, Ctx } from "./space-sdk";
 import { getZPayConfig, verifyCallback, parseCallback, callbackParamsToRecord, zpayPayable } from "./zpay";
 import { eq } from "drizzle-orm";
 import * as schema from "./schema";
+import { requireStartable } from "./core/start_guard";
 
 const RUNNER_ROOT = join(import.meta.dir, "..");
 const PORT = Number(process.env.PORT ?? 3420);
@@ -95,21 +96,10 @@ const MAX_BODY_BYTES = 10 * 1024 * 1024;
 /** 单店版搬家 (adminImportShopPack): the old shop's export with its pictures comes in one request */
 const IMPORT_MAX_BODY_BYTES = 64 * 1024 * 1024;
 
-// 2026-10-21 (risk plan phase 1): on the live server the deploy sets
-// SA_FAIL_CLOSED=1. Without both encryption keys the server does not start
-// (it used to store secrets in plain text and only warn in the log); orders
-// also need the Turnstile secret (createOrder / createCart).
-if (process.env.SA_FAIL_CLOSED === "1") {
-  const key32 = (v: string | undefined) => {
-    const s = (v ?? "").trim();
-    return (/^[0-9a-fA-F]{64}$/.test(s) ? Buffer.from(s, "hex") : Buffer.from(s, "base64")).length === 32;
-  };
-  const missing = ["SA_ENCRYPTION_KEY", "VOUCHER_ENCRYPTION_KEY"].filter((k) => !key32(process.env[k]));
-  if (missing.length > 0) {
-    console.error(`[security] refusing to start: ${missing.join(", ")} missing or not 32 bytes (SA_FAIL_CLOSED=1)`);
-    process.exit(1);
-  }
-}
+// 2026-10-21 (risk plan phase 1), 2026-12-18 (代码检查): without both encryption keys the server does not start (it used to store
+// secrets in plain text and only warn in the log), nor as the hosted platform: see core/start_guard.ts. With SA_FAIL_CLOSED=1 orders also need the Turnstile
+// secret (createOrder / createCart).
+requireStartable("server");
 // Release id = name of the releases/<id> folder this file runs from
 // (dist/server.js → server/ → releases/<id>); "dev" when run from a checkout.
 const RELEASE_ID = (() => {
@@ -990,6 +980,30 @@ async function handleGatewayNotify(req: Request, instanceKey: string): Promise<R
   }
 }
 
+// 浏览器安全响应头 (2026-12-18 代码检查): no other site may show these pages inside a frame (clickjacking), scripts come only
+// from this site and Cloudflare's human check (Turnstile), no <base> tag or plugins, and a file is never sniffed into another
+// type. An answer that already says one of these (the card page of a shared product, uploaded images) keeps its own.
+const PAGE_CSP = "script-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
+function withSecurityHeaders(res: Response): Response {
+  const add = (h: Headers) => {
+    if (!h.has("x-content-type-options")) h.set("x-content-type-options", "nosniff");
+    if (!h.has("referrer-policy")) h.set("referrer-policy", "strict-origin-when-cross-origin");
+    if ((h.get("content-type") ?? "").toLowerCase().startsWith("text/html")) {
+      if (!h.has("content-security-policy")) h.set("content-security-policy", PAGE_CSP);
+      if (!h.has("x-frame-options")) h.set("x-frame-options", "SAMEORIGIN");
+    }
+  };
+  try {
+    add(res.headers);
+    return res;
+  } catch {
+    // headers of a fetched answer can't be changed: copy it
+    const copy = new Response(res.body, res);
+    add(copy.headers);
+    return copy;
+  }
+}
+
 const server = Bun.serve({  hostname: HOST,
   port: PORT,
   // 2026-11-04 (found on the 总控台): never Bun's development error page — it shows source lines to whoever caused the error
@@ -999,158 +1013,119 @@ const server = Bun.serve({  hostname: HOST,
     return Response.json({ error: "internal", message: "出错了，请稍后再试" }, { status: 500 });
   },
   async fetch(req) {
-    // 2026-10-23: a request with a broken Host header (seen when the server is reached directly,
-    // not through Cloudflare) gives a req.url that new URL() rejects ("TypeError: Invalid URL",
-    // a 500). Answer 400 instead; every handler below parses req.url again, safely after this.
-    let url: URL;
-    try {
-      url = new URL(req.url);
-    } catch {
-      return Response.json({ error: "bad_request", message: "invalid Host header or URL" }, { status: 400 });
-    }
-    if (url.pathname === "/manifest.webmanifest" && isHostedShop() && (req.method === "GET" || req.method === "HEAD")) return shopManifest();
-    // 外部监控 (全局核对第 6 条): the Cloudflare Worker cannot pass Cloudflare Access in front of ctl.aiqq.io, so aiqq.io (not a hosted
-    // shop) hands its two questions to the 总控台 on this server: is it up, and which shops to look at (its own token, checked there)
-    if (!isHostedShop() && req.method === "GET" && (url.pathname === "/monitor/ctl/healthz" || url.pathname === "/monitor/ctl/targets")) {
-      const to = `${(process.env.SA_CONTROL_LOCAL_URL || "http://127.0.0.1:4100").replace(/\/+$/, "")}${url.pathname === "/monitor/ctl/healthz" ? "/healthz" : "/monitor/targets"}`;
-      try {
-        const r = await fetch(to, { headers: { authorization: req.headers.get("authorization") ?? "" }, signal: AbortSignal.timeout(10_000) });
-        return new Response(await r.text(), { status: r.status, headers: { "content-type": r.headers.get("content-type") ?? "text/plain", "cache-control": "no-store" } });
-      } catch {
-        return Response.json({ ok: false, error: "control_unreachable" }, { status: 502, headers: { "cache-control": "no-store" } });
-      }
-    }
-    // 货名单广告。仅转发固定路径和表单，鉴权在持有 Worker 密钥的总控台内完成。
-    if (!isHostedShop() && url.pathname === "/hmd-ads") {
-      const auth = req.headers.get("x-hmd-auth") ?? "", source = req.headers.get("x-hmd-source") ?? "";
-      if (!["GET","POST"].includes(req.method) || !/^[a-f0-9]{64}$/.test(auth) || !/^[a-f0-9]{64}$/.test(source)) return new Response("not found", {status:404});
-      const n = Number(req.headers.get("content-length"));
-      if (req.method === "POST" && (!n || n > 12000 || !req.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded"))) return new Response("bad form",{status:400});
-      const to = (process.env.SA_CONTROL_LOCAL_URL || "http://127.0.0.1:4100").replace(/\/+$/, "") + "/hmd-ads" + (url.searchParams.get("return")==="1"?"?return=1":"");
-      try {
-        const body = req.method === "POST" ? await req.text() : undefined;
-        if (body && body.length>12000) return new Response("bad form",{status:400});
-        const r = await fetch(to, {method:req.method,body,redirect:"manual",signal:AbortSignal.timeout(10000),headers:{
-          "x-hmd-auth":auth,"x-hmd-source":source,"content-type":"application/x-www-form-urlencoded"}});
-        if (!r.ok) return new Response("not found",{status:404});
-        return new Response(await r.text(), {headers:{"content-type":"text/html; charset=utf-8","cache-control":"private, no-store",
-          "referrer-policy":"no-referrer","x-frame-options":"DENY","x-robots-tag":"noindex",
-          "content-security-policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
-      } catch { return new Response("暂时打不开，请稍后再试。",{status:502}); }
-    }
-    // 每日行情 「不想收」: the link in each owner's mail opens here and is handed to the 总控台
-    // on this server, which checks the link's key and answers the page; only the query and a small form body go through
-    if (!isHostedShop() && url.pathname === "/digest" && (req.method === "GET" || req.method === "POST")) {
-      const to = `${(process.env.SA_CONTROL_LOCAL_URL || "http://127.0.0.1:4100").replace(/\/+$/, "")}/digest${url.search.slice(0, 300)}`;
-      try {
-        const body = req.method === "POST" ? (await req.text()).slice(0, 2000) : undefined;
-        const r = await fetch(to, { method: req.method, headers: body !== undefined ? { "content-type": "application/x-www-form-urlencoded" } : {}, body, redirect: "manual", signal: AbortSignal.timeout(10_000) });
-        const h = new Headers({ "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-        for (const k of ["content-security-policy", "x-frame-options", "referrer-policy"]) { const v = r.headers.get(k); if (v) h.set(k, v); }
-        return new Response(await r.text(), { status: r.status === 404 ? 404 : r.ok ? 200 : 502, headers: h });
-      } catch {
-        return new Response("暂时打不开，请稍后再试。", { status: 502, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
-      }
-    }
-    if (url.pathname === "/healthz") {
-      // Used by the deploy script before/after switching releases.
-      try {
-        sqlite.query("SELECT 1").get();
-        return Response.json({ ok: true, release: RELEASE_ID });
-      } catch (e) {
-        return Response.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status: 503 });
-      }
-    }
-    if (url.pathname === "/api/mcp") return operatorMcp(req, MAX_BODY_BYTES, handleAction);
-    if (url.pathname === "/actions") return handleAction(req);
-    if (url.pathname.startsWith("/pay/notify/")) {
-      let key = "";
-      try { key = decodeURIComponent(url.pathname.slice("/pay/notify/".length)); } catch { key = ""; }
-      return handleGatewayNotify(req, key);
-    }
-    if (url.pathname === "/zpay/notify") {
-      return handleZPayNotify(req);
-    }
-    if (url.pathname === "/alipay/notify") {
-      return handleAlipayNotify(req);
-    }
-    if (url.pathname === "/xunhu/notify") {
-      return handleXunhuNotify(req);
-    }
-    if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/.well-known/") && !url.pathname.startsWith("/.well-known/acme-challenge/")) {
-      // 合作伙伴域名迁移 (0207): Cloudflare's HTTP pre-validation of an old A-record domain (hostname ownership and the
-      // certificate's HTTP DCV). Only an exact Host + path stored for a registered domain is answered; works in
-      // maintenance too. certbot's /.well-known/acme-challenge/ is never touched.
-      const body = await challengeBody(ctx, req.headers.get("host") ?? "", url.pathname).catch(() => null);
-      if (body != null) return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
-      if (url.pathname.startsWith("/.well-known/cf-custom-hostname-challenge/") || url.pathname.startsWith("/.well-known/pki-validation/")) return new Response("not found", { status: 404 });
-    }
-    if ((req.method === "GET" || req.method === "HEAD") && (url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml")) {
-      const qzhan = !isHostedShop() && isMainSite() && (() => { try { return settingRaw(ctx, "retail_closed", "0") === "1"; } catch { return false; } })();
-      if (url.pathname === "/robots.txt") return new Response(robotsTxt(qzhan), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
-      if (qzhan) return new Response(sitemapXml(), { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
-      return new Response("not found", { status: 404 });
-    }
-    if (req.method === "GET" || req.method === "HEAD") {
-      // legal pages (0087): /legal/terms etc. are app routes that payment providers and
-      // customers must reach even in maintenance; the texts are files under /legal/*.md
-      // the .md files are aiqq.io's own texts: a hosted shop only ever shows the documents in its own database
-      if (isHostedShop() && /^\/legal\/[a-z]+\.md$/.test(url.pathname)) return new Response("not found", { status: 404 });
-      if (/^\/legal\/[a-z]+\/?$/.test(url.pathname)) return serveStatic("/index.html");
-      // the Alipay payment page for agent-site orders (2026-10-25) and its files work in maintenance too
-      if (url.pathname.startsWith("/pay/")) {
-        const page = /^\/pay\/[A-Za-z0-9_-]{1,80}\/?$/.test(url.pathname);
-        let res = serveStatic(page ? "/index.html" : url.pathname);
-        // agent-site customers land here: the tab must not flash the main site's name before the app sets 「安全支付」
-        if (page && res.ok) {
-          const html = (await res.text()).replace(/<title>[^<]*<\/title>/, "<title>安全支付</title>");
-          res = new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
-        }
-        // the token in the address is not kept in caches nor sent on to other sites
-        if (page) { res.headers.set("cache-control", "no-store"); res.headers.set("referrer-policy", "no-referrer"); }
-        return res;
-      }
-      // 商品分享: /p/<id> and /r/<code>/p/<id> — a card for crawlers, a redirect into the shop for people
-      const shareRoute = matchShareRoute(url.pathname);
-      if (shareRoute) { const r = await handleShareRoute(ctx, req, url, shareRoute); if (r) return r; }
-      // 套餐开关: a closed or suspended hosted shop shows a closed page; files and the admin at /admin still open
-      const shopStage = currentPlan(ctx).stage;
-      if ((shopStage === "closed" || shopStage === "suspended") && url.pathname !== "/admin") {
-        let isFile = false;
-        try {
-          isFile = url.pathname !== "/" && url.pathname !== "/index.html" && statSync(join(PUBLIC_DIR, normalize(url.pathname).replace(/^(\.\.[/\\])+/, ""))).isFile();
-        } catch {}
-        if (!isFile) return closedShopPage();
-      }
-      // 官网自助开店: until the 实名 is approved customers see 「即将开业」; the owner signed in sees the shop to set it up
-      if (kycPending(ctx) && url.pathname !== "/admin") {
-        let isFile = false;
-        try {
-          isFile = url.pathname !== "/" && url.pathname !== "/index.html" && statSync(join(PUBLIC_DIR, normalize(url.pathname).replace(/^(\.\.[/\\])+/, ""))).isFile();
-        } catch {}
-        if (!isFile && !(await ownerSessionOf(ctx.db(), req))) return comingSoonPage();
-      }
-      const ownerPreview = maintenanceOn() && breakerLevel() < 3 && (await ownerSessionOf(ctx.db(), req));
-      if ((maintenanceOn() || breakerLevel() >= 3) && !ownerPreview) {
-        // Admin console stays reachable at /admin (the app opens its admin
-        // view when the path ends in /admin). Real files (js, css, images)
-        // are served; every page / SPA route gets the upgrade notice.
-        if (url.pathname === "/admin") return serveStatic("/index.html");
-        let isFile = false;
-        try {
-          isFile = url.pathname !== "/" && url.pathname !== "/index.html" && statSync(join(PUBLIC_DIR, normalize(url.pathname).replace(/^(\.\.[/\\])+/, ""))).isFile();
-        } catch {}
-        if (!isFile) return maintenancePage();
-      }
-      const res = serveStatic(url.pathname);
-      // the shop page the owner previews during maintenance must never be cached for customers
-      if (ownerPreview) res.headers.set("cache-control", "private, no-store");
-      return res;
-    }
-    return new Response("not found", { status: 404 });
+    return withSecurityHeaders(await answerRequest(req));
   },
 });
 
+async function answerRequest(req: Request): Promise<Response> {
+  // 2026-10-23: a request with a broken Host header (seen when the server is reached directly,
+  // not through Cloudflare) gives a req.url that new URL() rejects ("TypeError: Invalid URL",
+  // a 500). Answer 400 instead; every handler below parses req.url again, safely after this.
+  let url: URL;
+  try {
+    url = new URL(req.url);
+  } catch {
+    return Response.json({ error: "bad_request", message: "invalid Host header or URL" }, { status: 400 });
+  }
+  if (url.pathname === "/manifest.webmanifest" && isHostedShop() && (req.method === "GET" || req.method === "HEAD")) return shopManifest();
+  if (url.pathname === "/healthz") {
+    // Used by the deploy script before/after switching releases.
+    try {
+      sqlite.query("SELECT 1").get();
+      return Response.json({ ok: true, release: RELEASE_ID });
+    } catch (e) {
+      return Response.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, { status: 503 });
+    }
+  }
+  if (url.pathname === "/api/mcp") return operatorMcp(req, MAX_BODY_BYTES, handleAction);
+  if (url.pathname === "/actions") return handleAction(req);
+  if (url.pathname.startsWith("/pay/notify/")) {
+    let key = "";
+    try { key = decodeURIComponent(url.pathname.slice("/pay/notify/".length)); } catch { key = ""; }
+    return handleGatewayNotify(req, key);
+  }
+  if (url.pathname === "/zpay/notify") {
+    return handleZPayNotify(req);
+  }
+  if (url.pathname === "/alipay/notify") {
+    return handleAlipayNotify(req);
+  }
+  if (url.pathname === "/xunhu/notify") {
+    return handleXunhuNotify(req);
+  }
+  if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/.well-known/") && !url.pathname.startsWith("/.well-known/acme-challenge/")) {
+    // 合作伙伴域名迁移 (0207): Cloudflare's HTTP pre-validation of an old A-record domain (hostname ownership and the
+    // certificate's HTTP DCV). Only an exact Host + path stored for a registered domain is answered; works in
+    // maintenance too. certbot's /.well-known/acme-challenge/ is never touched.
+    const body = await challengeBody(ctx, req.headers.get("host") ?? "", url.pathname).catch(() => null);
+    if (body != null) return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+    if (url.pathname.startsWith("/.well-known/cf-custom-hostname-challenge/") || url.pathname.startsWith("/.well-known/pki-validation/")) return new Response("not found", { status: 404 });
+  }
+  if ((req.method === "GET" || req.method === "HEAD") && (url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml")) {
+    const qzhan = !isHostedShop() && isMainSite() && (() => { try { return settingRaw(ctx, "retail_closed", "0") === "1"; } catch { return false; } })();
+    if (url.pathname === "/robots.txt") return new Response(robotsTxt(qzhan), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
+    if (qzhan) return new Response(sitemapXml(), { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
+    return new Response("not found", { status: 404 });
+  }
+  if (req.method === "GET" || req.method === "HEAD") {
+    // legal pages (0087): /legal/terms etc. are app routes that payment providers and
+    // customers must reach even in maintenance; the texts are files under /legal/*.md
+    // the .md files are aiqq.io's own texts: a hosted shop only ever shows the documents in its own database
+    if (isHostedShop() && /^\/legal\/[a-z]+\.md$/.test(url.pathname)) return new Response("not found", { status: 404 });
+    if (/^\/legal\/[a-z]+\/?$/.test(url.pathname)) return serveStatic("/index.html");
+    // the Alipay payment page for agent-site orders (2026-10-25) and its files work in maintenance too
+    if (url.pathname.startsWith("/pay/")) {
+      const page = /^\/pay\/[A-Za-z0-9_-]{1,80}\/?$/.test(url.pathname);
+      let res = serveStatic(page ? "/index.html" : url.pathname);
+      // agent-site customers land here: the tab must not flash the main site's name before the app sets 「安全支付」
+      if (page && res.ok) {
+        const html = (await res.text()).replace(/<title>[^<]*<\/title>/, "<title>安全支付</title>");
+        res = new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
+      }
+      // the token in the address is not kept in caches nor sent on to other sites
+      if (page) { res.headers.set("cache-control", "no-store"); res.headers.set("referrer-policy", "no-referrer"); }
+      return res;
+    }
+    // 商品分享: /p/<id> and /r/<code>/p/<id> — a card for crawlers, a redirect into the shop for people
+    const shareRoute = matchShareRoute(url.pathname);
+    if (shareRoute) { const r = await handleShareRoute(ctx, req, url, shareRoute); if (r) return r; }
+    // 套餐开关: a closed or suspended hosted shop shows a closed page; files and the admin at /admin still open
+    const shopStage = currentPlan(ctx).stage;
+    if ((shopStage === "closed" || shopStage === "suspended") && url.pathname !== "/admin") {
+      let isFile = false;
+      try {
+        isFile = url.pathname !== "/" && url.pathname !== "/index.html" && statSync(join(PUBLIC_DIR, normalize(url.pathname).replace(/^(\.\.[/\\])+/, ""))).isFile();
+      } catch {}
+      if (!isFile) return closedShopPage();
+    }
+    // 官网自助开店: until the 实名 is approved customers see 「即将开业」; the owner signed in sees the shop to set it up
+    if (kycPending(ctx) && url.pathname !== "/admin") {
+      let isFile = false;
+      try {
+        isFile = url.pathname !== "/" && url.pathname !== "/index.html" && statSync(join(PUBLIC_DIR, normalize(url.pathname).replace(/^(\.\.[/\\])+/, ""))).isFile();
+      } catch {}
+      if (!isFile && !(await ownerSessionOf(ctx.db(), req))) return comingSoonPage();
+    }
+    const ownerPreview = maintenanceOn() && breakerLevel() < 3 && (await ownerSessionOf(ctx.db(), req));
+    if ((maintenanceOn() || breakerLevel() >= 3) && !ownerPreview) {
+      // Admin console stays reachable at /admin (the app opens its admin
+      // view when the path ends in /admin). Real files (js, css, images)
+      // are served; every page / SPA route gets the upgrade notice.
+      if (url.pathname === "/admin") return serveStatic("/index.html");
+      let isFile = false;
+      try {
+        isFile = url.pathname !== "/" && url.pathname !== "/index.html" && statSync(join(PUBLIC_DIR, normalize(url.pathname).replace(/^(\.\.[/\\])+/, ""))).isFile();
+      } catch {}
+      if (!isFile) return maintenancePage();
+    }
+    const res = serveStatic(url.pathname);
+    // the shop page the owner previews during maintenance must never be cached for customers
+    if (ownerPreview) res.headers.set("cache-control", "private, no-store");
+    return res;
+  }
+  return new Response("not found", { status: 404 });
+}
+
 console.log(
-  `starry-ai-v2 standalone listening on http://${HOST}:${server.port} (db: ${DB_PATH})`
+  `qzhan listening on http://${HOST}:${server.port} (db: ${DB_PATH})`
 );

@@ -5,6 +5,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { siteBase } from "./core/brand";
+import { safeEqual } from "./core/safe_equal";
 
 export const XUNHU_GATEWAY = "https://api.xunhupay.com/payment/do.html";
 export const XUNHU_VERSION = "1.1";
@@ -41,7 +42,7 @@ export function xunhuSign(params: Record<string, string>, appSecret: string): st
 export function verifyXunhuNotify(params: Record<string, string>, appSecret: string): boolean {
   const given = (params["hash"] ?? "").toLowerCase();
   if (!given) return false;
-  return xunhuSign(params, appSecret).toLowerCase() === given;
+  return safeEqual(xunhuSign(params, appSecret).toLowerCase(), given);
 }
 
 /** 随机字符串（nonce_str） */

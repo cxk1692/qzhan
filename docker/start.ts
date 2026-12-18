@@ -6,10 +6,12 @@
 //   owner-key  打印第一次生成的店主密钥。
 //   backup     把整个店（数据库快照 + 上传的图片 + 钥匙）打成 tar.gz 写到标准输出。
 //   restore    从标准输入读回 backup 打的包（只在网站停着、数据卷里还没有店的时候）。
+//   encrypt    给备份加密码：标准输入第一行是密码，后面是备份；加密后的写到标准输出（qzhan backup 用）。
+//   decrypt    反过来：第一行密码，后面是加密的备份；密码对了才算成功（退出码 0），不对退出码 4（qzhan restore 用）。
 // 钥匙只生成一次，写在数据卷 /data/secrets（只有容器用户能读）。丢了它，店里加密存的卡密就打不开了；
-// 备份里带着它，所以备份文件要和密码一样保管。
+// 备份里带着它，所以备份文件要和密码一样保管；要拷到别处的备份，请用 qzhan backup 时设个密码。
 import { Database } from "bun:sqlite";
-import { randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -240,6 +242,95 @@ async function restore() {
   say("恢复好了，启动网站即可");
 }
 
+// 加密的备份（2026-12-18 代码检查：备份里有钥匙，拷到别处就跟着泄露）。
+// 格式："QZHANENC1" + 1 字节 log2(N) + 16 字节盐 + 12 字节 IV + AES-256-GCM 密文 + 16 字节校验。
+// 钥匙由密码经 scrypt（N = 2^17, r = 8, p = 1）算出；密码不对或文件被改过，最后的校验就对不上。
+export const ENC_MAGIC = Buffer.from("QZHANENC1");
+const ENC_LOG_N = 17;
+const TAG_LEN = 16;
+function backupKey(password: string, salt: Buffer, logN: number): Buffer {
+  if (logN < 14 || logN > 20) throw new Error("bad_header");
+  return scryptSync(password.normalize("NFC"), salt, 32, { N: 2 ** logN, r: 8, p: 1, maxmem: 1024 * 1024 * 1024 });
+}
+/** 标准输入：第一行密码，然后是数据。逐块交给 onData（第一块之前先交出密码） */
+async function readPasswordThen(onPassword: (pw: string) => void, onData: (b: Buffer) => void): Promise<void> {
+  let head: Buffer | null = Buffer.alloc(0);
+  for await (const chunk of Bun.stdin.stream()) {
+    let b = Buffer.from(chunk);
+    if (head) {
+      head = Buffer.concat([head, b]);
+      const nl = head.indexOf(10);
+      if (nl < 0) {
+        if (head.length > 4096) fail("没收到密码", 2);
+        continue;
+      }
+      const pw = head.subarray(0, nl).toString("utf8").replace(/\r$/, "");
+      if (!pw) fail("密码是空的", 2);
+      b = head.subarray(nl + 1);
+      head = null;
+      onPassword(pw);
+    }
+    if (b.length) onData(b);
+  }
+  if (head) fail("没收到密码", 2);
+}
+async function encryptStream() {
+  const out = Bun.stdout.writer();
+  let cipher: ReturnType<typeof createCipheriv> | null = null;
+  await readPasswordThen(
+    (pw) => {
+      const salt = randomBytes(16), iv = randomBytes(12);
+      cipher = createCipheriv("aes-256-gcm", backupKey(pw, salt, ENC_LOG_N), iv);
+      out.write(Buffer.concat([ENC_MAGIC, Buffer.from([ENC_LOG_N]), salt, iv]));
+    },
+    (b) => { out.write(cipher!.update(b)); },
+  );
+  const c = cipher as ReturnType<typeof createCipheriv> | null;
+  if (!c) fail("没收到密码", 2);
+  out.write(c.final());
+  out.write(c.getAuthTag());
+  await out.flush();
+}
+async function decryptStream() {
+  const out = Bun.stdout.writer();
+  const HEAD = ENC_MAGIC.length + 1 + 16 + 12;
+  let pw = "", pending = Buffer.alloc(0);
+  let decipher: ReturnType<typeof createDecipheriv> | null = null;
+  await readPasswordThen(
+    (p) => { pw = p; },
+    (b) => {
+      pending = pending.length ? Buffer.concat([pending, b]) : b;
+      if (!decipher) {
+        if (pending.length < HEAD) return;
+        if (!pending.subarray(0, ENC_MAGIC.length).equals(ENC_MAGIC)) fail("这不是加了密码的 Q站 备份", 3);
+        const logN = pending[ENC_MAGIC.length]!;
+        const salt = pending.subarray(ENC_MAGIC.length + 1, ENC_MAGIC.length + 17), iv = pending.subarray(ENC_MAGIC.length + 17, HEAD);
+        try {
+          decipher = createDecipheriv("aes-256-gcm", backupKey(pw, salt, logN), iv);
+        } catch {
+          fail("这不是加了密码的 Q站 备份", 3);
+        }
+        pending = pending.subarray(HEAD);
+      }
+      // 最后 16 字节是校验，先留着
+      if (pending.length > TAG_LEN) {
+        out.write(decipher!.update(pending.subarray(0, pending.length - TAG_LEN)));
+        pending = pending.subarray(pending.length - TAG_LEN);
+      }
+    },
+  );
+  const d = decipher as ReturnType<typeof createDecipheriv> | null;
+  if (!d || pending.length !== TAG_LEN) fail("文件不完整，或者不是加了密码的 Q站 备份", 3);
+  d.setAuthTag(pending);
+  try {
+    out.write(d.final());
+  } catch {
+    await out.flush();
+    fail("密码不对，或者备份文件坏了", 4);
+  }
+  await out.flush();
+}
+
 async function main() {
   const role = process.argv[2] ?? "site";
   switch (role) {
@@ -271,8 +362,12 @@ async function main() {
       return backup();
     case "restore":
       return restore();
+    case "encrypt":
+      return encryptStream();
+    case "decrypt":
+      return decryptStream();
     default:
-      fail(`不认识的命令：${role}（site / jobs / health / owner-key / forget-owner-key / backup / restore）`, 2);
+      fail(`不认识的命令：${role}（site / jobs / health / owner-key / forget-owner-key / backup / restore / encrypt / decrypt）`, 2);
   }
 }
 

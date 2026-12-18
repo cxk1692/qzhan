@@ -1,5 +1,19 @@
 # 更新记录
 
+## v1.2.0
+
+照一次代码检查的结果补的安全和维护问题，外加两件小事。
+
+- 浏览器安全响应头：网站自己给每个页面加上 `Content-Security-Policy`（脚本只从本店和 Cloudflare 人机验证来；别的网站不能把店铺和后台嵌进框里）、`X-Frame-Options: SAMEORIGIN`、`X-Content-Type-Options: nosniff`、`Referrer-Policy`。Caddy 另外加 `Strict-Transport-Security`（只走 HTTPS）。用面板反向代理（没有 Caddy）时网站自己的那几个照样有。
+- 备份可以加密码：`sudo qzhan backup` 会问要不要设密码，设了的备份用这个密码加密（文件名以 `.enc` 结尾，AES-256-GCM，钥匙由密码经 scrypt 算出）；`sudo qzhan restore` 认得出来，会问密码，密码不对或文件被改过就不恢复。要拷到别处的备份请一定设密码。升级前的自动备份不加密码，只留在服务器上。定时任务可以用 `QZHAN_BACKUP_PASSWORD_FILE`。
+- 不用 Docker 启动时更安全：缺少加密钥匙（`SA_ENCRYPTION_KEY`、`VOUCHER_ENCRYPTION_KEY`）时直接拒绝启动并说明怎么生成，不再把钥匙类的东西明文存进数据库；没按单店版设置（`SA_HOSTED_SHOP=1`、`SA_SELF_HOSTED=1`、`PAY_RETURN_BASE` 是你自己的域名）也拒绝启动。以前十六进制写的 `SA_ENCRYPTION_KEY` 会被当成「有钥匙」，其实照样明文存，现在也会被拦下。Docker 装的店不受影响（钥匙和设置都是自动的）。
+- 去掉单店版用不到的三条转发（`/monitor/ctl/*`、`/hmd-ads`、`/digest`，原来转给本机 4100 端口）。
+- ZPay（易支付）和虎皮椒的回调签名改成恒定时间比较。
+- 依赖：Tailwind 4.1.13 → 4.1.18（不再带进有漏洞的 tar；打出来的样式一字不差）、semver 6.3.2，`bun audit` 0 个。
+- 服务端本地类型检查 `bun run types` 有错就失败（以前末尾的 `|| true` 会把错误藏起来）；包名从 aiqq 改成 qzhan。
+- `qzhan restore 备份文件` 可以写相对路径了（以前只认从 /opt/qzhan 算起的路径）；升级换了 Caddyfile 时自动重建 Caddy，新的设置马上生效。
+- 反馈和交流：README、店主手册和后台「关于」页写上作者的推特 [@starry2023](https://x.com/starry2023)。
+
 ## v1.1.0
 
 - 进货：异次元发卡开的店可以当货源（店铺对接）。网址填 `https://对方域名/shared`，填对方店里的商户 ID 和商户密钥；只自动买对方自动发货、不用填资料的商品，花你在对方店里的余额。

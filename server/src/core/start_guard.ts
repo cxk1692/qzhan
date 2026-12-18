@@ -15,14 +15,17 @@ export const ENCRYPTION_KEYS = ["SA_ENCRYPTION_KEY", "VOUCHER_ENCRYPTION_KEY"] a
 type KeyName = (typeof ENCRYPTION_KEYS)[number];
 type Env = Record<string, string | undefined>;
 
-/** Read exactly as the code that uses each key reads it: SA_ENCRYPTION_KEY only as base64 (actions.ts, plugins/secrets.ts),
- *  VOUCHER_ENCRYPTION_KEY as 64 hex digits or base64 (voucher_crypto.ts). The old check also took a hex SA_ENCRYPTION_KEY,
- *  which those read as 48 bytes of base64 and then kept secrets in plain text after all. */
-export function keyBytes(name: KeyName, v: string | undefined): number {
+/** A key as written in the environment: 64 hex digits, else base64. Every user of the two keys reads them this way
+ *  (actions.ts, plugins/secrets.ts, voucher_crypto.ts, pay_handoff.ts, core/guess_guard.ts). Before 2026-12-18 actions.ts and
+ *  plugins/secrets.ts read SA_ENCRYPTION_KEY as base64 only: a hex key there became 48 bytes, so nothing was sealed and
+ *  secrets stayed in plain text while the old check said the key was fine. */
+export function decodeKey(v: string | undefined): Buffer {
   const s = (v ?? "").trim();
-  if (!s) return 0;
-  if (name === "VOUCHER_ENCRYPTION_KEY" && /^[0-9a-fA-F]{64}$/.test(s)) return Buffer.from(s, "hex").length;
-  return Buffer.from(s, "base64").length;
+  if (!s) return Buffer.alloc(0);
+  return /^[0-9a-fA-F]{64}$/.test(s) ? Buffer.from(s, "hex") : Buffer.from(s, "base64");
+}
+export function keyBytes(_name: KeyName, v: string | undefined): number {
+  return decodeKey(v).length;
 }
 
 export function missingEncryptionKeys(env: Env = process.env): string[] {

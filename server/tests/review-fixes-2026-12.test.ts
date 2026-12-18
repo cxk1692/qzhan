@@ -99,16 +99,35 @@ describe("signatures are compared in constant time", () => {
 describe("no start without the encryption keys", () => {
   const B64 = Buffer.alloc(32, 7).toString("base64");
   const HEX = Buffer.alloc(32, 7).toString("hex");
-  test("each key is read the way the code that uses it reads it", () => {
-    expect(keyBytes("SA_ENCRYPTION_KEY", B64)).toBe(32);
-    // a hex SA_ENCRYPTION_KEY is 48 bytes of base64 to actions.ts / plugins/secrets.ts: refused, not taken as fine
-    expect(keyBytes("SA_ENCRYPTION_KEY", HEX)).not.toBe(32);
-    expect(keyBytes("VOUCHER_ENCRYPTION_KEY", HEX)).toBe(32);
-    expect(keyBytes("VOUCHER_ENCRYPTION_KEY", B64)).toBe(32);
+  test("a key is 32 bytes written as base64 or as 64 hex digits", () => {
+    for (const name of ["SA_ENCRYPTION_KEY", "VOUCHER_ENCRYPTION_KEY"] as const) {
+      expect(keyBytes(name, B64)).toBe(32);
+      expect(keyBytes(name, HEX)).toBe(32);
+      expect(keyBytes(name, ` ${B64}\n`)).toBe(32);
+      expect(keyBytes(name, Buffer.alloc(16, 1).toString("base64"))).toBe(16);
+    }
     expect(missingEncryptionKeys({ SA_ENCRYPTION_KEY: B64, VOUCHER_ENCRYPTION_KEY: HEX })).toEqual([]);
-    expect(missingEncryptionKeys({ SA_ENCRYPTION_KEY: HEX, VOUCHER_ENCRYPTION_KEY: B64 })).toEqual(["SA_ENCRYPTION_KEY"]);
+    expect(missingEncryptionKeys({ SA_ENCRYPTION_KEY: HEX, VOUCHER_ENCRYPTION_KEY: "short" })).toEqual(["VOUCHER_ENCRYPTION_KEY"]);
     expect(missingEncryptionKeys({})).toEqual(["SA_ENCRYPTION_KEY", "VOUCHER_ENCRYPTION_KEY"]);
   });
+  test("a hex SA_ENCRYPTION_KEY really seals secrets (it used to be read as base64 and leave them in plain text)", async () => {
+    const script = `
+      const s = await import(${JSON.stringify(join(import.meta.dir, "../src/plugins/secrets.ts"))});
+      const a = await import(${JSON.stringify(join(import.meta.dir, "../src/actions.ts"))});
+      const sealed = s.sealSecret("pay-key-1"), enc = await a.encryptSecret("pay-key-2");
+      console.log(JSON.stringify({ sealed: sealed.slice(0, 7), open: s.openSecret(sealed), enc: enc.slice(0, 7), dec: await a.decryptSecret(enc), cross: s.openSecret(enc) }));
+      process.exit(0);`;
+    const dir = mkdtempSync(join(tmpdir(), "qzhan-hexkey-"));
+    try {
+      const p = Bun.spawn(["bun", "-e", script], { env: { ...process.env, SA_ENCRYPTION_KEY: HEX, VOUCHER_ENCRYPTION_KEY: HEX, SA_DB_PATH: join(dir, "app.db") }, stdout: "pipe", stderr: "pipe" });
+      const out = await new Response(p.stdout).text();
+      expect(await p.exited).toBe(0);
+      const r = JSON.parse(out.trim().split("\n").pop()!);
+      expect(r).toEqual({ sealed: "enc:v1:", open: "pay-key-1", enc: "enc:v1:", dec: "pay-key-2", cross: "pay-key-2" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
   test("plain-text secrets only for the tests or an explicit try-out, never with SA_FAIL_CLOSED=1", () => {
     expect(plainSecretsAllowed({ NODE_ENV: "test" })).toBe(true);
     expect(plainSecretsAllowed({ NODE_ENV: "production" })).toBe(false);

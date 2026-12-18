@@ -1,3 +1,4 @@
+import { decodeKey } from "./core/start_guard";
 import { managed } from "./core/pay_directory";
 import { allowedPayment, connections } from "./modules/pay_connect";
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
@@ -202,9 +203,9 @@ export async function verifySecretHash(stored: string | null | undefined, plain:
 async function getAesKey(): Promise<CryptoKey | null> {
   if (!ENC_KEY_B64) return null;
   try {
-    const raw = Buffer.from(ENC_KEY_B64, "base64");
+    const raw = decodeKey(ENC_KEY_B64); // 64 hex digits or base64 (core/start_guard.ts)
     if (raw.length !== 32) {
-      console.warn("[security] SA_ENCRYPTION_KEY must be 32 bytes (base64)");
+      console.warn("[security] SA_ENCRYPTION_KEY must be 32 bytes (base64 or 64 hex digits)");
       return null;
     }
     return await crypto.subtle.importKey("raw", raw, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);

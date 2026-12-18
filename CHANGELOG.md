@@ -6,13 +6,35 @@
 
 - 浏览器安全响应头：网站自己给每个页面加上 `Content-Security-Policy`（脚本只从本店和 Cloudflare 人机验证来；别的网站不能把店铺和后台嵌进框里）、`X-Frame-Options: SAMEORIGIN`、`X-Content-Type-Options: nosniff`、`Referrer-Policy`。Caddy 另外加 `Strict-Transport-Security`（只走 HTTPS）。用面板反向代理（没有 Caddy）时网站自己的那几个照样有。
 - 备份可以加密码：`sudo qzhan backup` 会问要不要设密码，设了的备份用这个密码加密（文件名以 `.enc` 结尾，AES-256-GCM，钥匙由密码经 scrypt 算出）；`sudo qzhan restore` 认得出来，会问密码，密码不对或文件被改过就不恢复。要拷到别处的备份请一定设密码。升级前的自动备份不加密码，只留在服务器上。定时任务可以用 `QZHAN_BACKUP_PASSWORD_FILE`。
-- 不用 Docker 启动时更安全：缺少加密钥匙（`SA_ENCRYPTION_KEY`、`VOUCHER_ENCRYPTION_KEY`）时直接拒绝启动并说明怎么生成，不再把钥匙类的东西明文存进数据库；没按单店版设置（`SA_HOSTED_SHOP=1`、`SA_SELF_HOSTED=1`、`PAY_RETURN_BASE` 是你自己的域名）也拒绝启动。以前十六进制写的 `SA_ENCRYPTION_KEY` 会被当成「有钥匙」，其实照样明文存，现在也会被拦下。Docker 装的店不受影响（钥匙和设置都是自动的）。
+- 不用 Docker 启动时更安全：缺少加密钥匙（`SA_ENCRYPTION_KEY`、`VOUCHER_ENCRYPTION_KEY`）时直接拒绝启动并说明怎么生成，不再把钥匙类的东西明文存进数据库；没按单店版设置（`SA_HOSTED_SHOP=1`、`SA_SELF_HOSTED=1`、`PAY_RETURN_BASE` 是你自己的域名）也拒绝启动。Docker 装的店不受影响（钥匙和设置都是自动的）。
+- 十六进制写的 `SA_ENCRYPTION_KEY`（64 位 0-9a-f）以前只有一部分代码认：收款密钥、接口钥匙这些照样明文存，启动检查却说钥匙没问题。现在所有地方都认十六进制和 base64 两种写法，真的会加密。
 - 去掉单店版用不到的三条转发（`/monitor/ctl/*`、`/hmd-ads`、`/digest`，原来转给本机 4100 端口）。
 - ZPay（易支付）和虎皮椒的回调签名改成恒定时间比较。
 - 依赖：Tailwind 4.1.13 → 4.1.18（不再带进有漏洞的 tar；打出来的样式一字不差）、semver 6.3.2，`bun audit` 0 个。
 - 服务端本地类型检查 `bun run types` 有错就失败（以前末尾的 `|| true` 会把错误藏起来）；包名从 aiqq 改成 qzhan。
 - `qzhan restore 备份文件` 可以写相对路径了（以前只认从 /opt/qzhan 算起的路径）；升级换了 Caddyfile 时自动重建 Caddy，新的设置马上生效。
 - 反馈和交流：README、店主手册和后台「关于」页写上作者的推特 [@starry2023](https://x.com/starry2023)。
+
+### 升级前要看
+
+**用安装脚本或 Docker 装的店：什么都不用做**，`sudo qzhan update` 就行（钥匙在第一次启动时就生成好了，一直是 base64）。
+
+**自己不用 Docker、直接用 `bun` 跑的**：升级以后，下面几样没设好就起不来（日志里会写 `refusing to start` 和缺了什么）：
+
+1. 两把加密钥匙。还没有的话各生成一次，写进启动环境，**以后永远别改**（改了以前加密的东西就打不开），和备份放在一起保管：
+   ```bash
+   openssl rand -base64 32   # 当 SA_ENCRYPTION_KEY
+   openssl rand -base64 32   # 当 VOUCHER_ENCRYPTION_KEY
+   ```
+   已经有钥匙的照旧用原来那两把，不要换新的。
+2. 单店版设置：`SA_HOSTED_SHOP=1`、`SA_SELF_HOSTED=1`、`SA_SHOP_ID=self`、`PAY_RETURN_BASE=https://你的店的域名`。
+
+**以前没设钥匙、或 `SA_ENCRYPTION_KEY` 写成十六进制时存下的东西**：升级不会自动重新加密，它们留着明文（数据库里以 `plain:` 开头），照样能用。设好钥匙、新版本起来以后这样处理：
+
+- 收款方式、货源、发信、AI、Telegram 的钥匙：到后台把每一个重新填一遍、保存，就会加密存。
+- 卡密（没设 `VOUCHER_ENCRYPTION_KEY` 时导入的）：先把数据库文件复制一份备份，**停掉网站和定时任务**，再在源码目录运行
+  `VOUCHER_ENCRYPTION_KEY=你的钥匙 VOUCHER_MIGRATE_DB=你的数据库路径/app.db bun server/migrate_voucher_encryption.ts`，
+  它把明文卡密逐条加密（已经加密的跳过，可以重复跑），最后一行 `failed=0` 才算全好，然后再启动。
 
 ## v1.1.0
 

@@ -3,12 +3,13 @@
 // ("enc:v1:", the same AES-256-GCM format as encryptSecret in actions.ts),
 // never returned to the browser, never written to the audit log.
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
+import { decodeKey } from "../core/start_guard";
 
 export const SECRET_CONFIG_KEYS = ["api_key", "api_secret"] as const;
 export type SecretConfigKey = (typeof SECRET_CONFIG_KEYS)[number];
 
 function aesKey(): Buffer | null {
-  const raw = Buffer.from(process.env.SA_ENCRYPTION_KEY ?? "", "base64");
+  const raw = decodeKey(process.env.SA_ENCRYPTION_KEY); // 64 hex digits or base64, like every other user of the key
   return raw.length === 32 ? raw : null;
 }
 

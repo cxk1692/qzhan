@@ -89,3 +89,13 @@ export function redactConfig(config: Record<string, unknown>): Record<string, un
 export function secretsSet(config: Record<string, unknown>): Record<SecretConfigKey, boolean> {
   return { api_key: !!configSecret(config, "api_key"), api_secret: !!configSecret(config, "api_secret") };
 }
+
+/**
+ * A short tag that is the same for every start of one install and different between installs (from its own SA_ENCRYPTION_KEY, which never
+ * changes; the key itself can't be got back from it). Order numbers we send a supplier carry it, so two shops on one supplier account
+ * (both called "self" in the open-source version) never get each other's order back. Without a key: "".
+ */
+export function installTag(): string {
+  const key = aesKey();
+  return key ? createHmac("sha256", key).update("supplier-order-tag-v1").digest("hex").slice(0, 10) : "";
+}

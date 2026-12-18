@@ -182,6 +182,14 @@ export function isDujiaoNextUrl(url: string): boolean {
   } catch { return false; }
 }
 
+/** 异次元发卡 店铺对接: https://对方域名/shared exactly (as supplier_dialects.ts dialectFor) */
+export function isYiciyuanUrl(url: string): boolean {
+  try {
+    const u = new URL(url.trim());
+    return u.protocol === "https:" && !u.search && !u.hash && u.pathname.replace(/\/+$/, "") === "/shared";
+  } catch { return false; }
+}
+
 /** What another supplier's API has to look like to be connected by its address (the ProdSeller protocol), for the owner to send them. */
 export function SupplyProtocolNote() {
   return (
@@ -193,7 +201,7 @@ export function SupplyProtocolNote() {
         <li><code>GET /products/商品id</code>：一个商品</li>
         <li><code>POST /orders</code>，内容 <code>{"{"}"productId", "quantity"{"}"}</code>，带 <code>Idempotency-Key</code> 防重复；回答 <code>deliveredKeys</code>（卡密列表）。没钱回 402，没货回 409</li>
       </ul>
-      <p>已经写好对接、直接填对方网址就能用的：eklas（<code>https://api.eklas.dev/v1</code>）、CupponHub（<code>https://cupponhub.shop/reseller/api/</code>）、VenteBot（<code>https://batman.sarl/api/reseller</code>），还有用独角数卡 Next 开的店（<code>https://对方域名/api/v1/upstream</code>，API Key 和 Secret 都要填）。</p>
+      <p>已经写好对接、直接填对方网址就能用的：eklas（<code>https://api.eklas.dev/v1</code>）、CupponHub（<code>https://cupponhub.shop/reseller/api/</code>）、VenteBot（<code>https://batman.sarl/api/reseller</code>），还有用独角数卡 Next 开的店（<code>https://对方域名/api/v1/upstream</code>，API Key 和 Secret 都要填）、用异次元发卡开的店（<code>https://对方域名/shared</code>，商户 ID 和商户密钥两个都填）。</p>
       <p>对方的接口不一样（比如要签名、地址不同）：把对方的接口文档发给平台，平台写好对接后就能接。</p>
     </details>
   );

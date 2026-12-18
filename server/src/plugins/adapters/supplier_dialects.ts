@@ -3,6 +3,8 @@
 // Money: a purchase is "not charged" only where the supplier's own documentation says so for that answer. Anything else (a timeout, a 5xx,
 // an answer we can't read, "still in flight") is 结果未知: the owner checks the supplier's back office, nothing asks again by itself.
 import { createHash, createHmac } from "node:crypto";
+import { isSelfHosted } from "../../core/hosted";
+import { installTag } from "../secrets";
 import type { SupplyProduct } from "../types";
 
 export type DialectFetch = (url: string, init: RequestInit & { timeoutMs?: number }) => Promise<Response>;
@@ -21,7 +23,7 @@ export interface SupplierDialect {
 }
 
 /** what the owner is told 「另外能接的」 */
-export const DIALECT_NAMES = "eklas、CupponHub、VenteBot（batman.sarl）、独角数卡 Next 站点对接（网址是 https://对方域名/api/v1/upstream）";
+export const DIALECT_NAMES = "eklas、CupponHub、VenteBot（batman.sarl）、独角数卡 Next 站点对接（网址是 https://对方域名/api/v1/upstream）、异次元发卡店铺对接（网址是 https://对方域名/shared）";
 
 /**
  * these, or of the 总控台's word list, is never offered to the owner and never bought: 接码 / 短信验证码 (禁售清单 10), 实名 / KYC / 证件
@@ -363,7 +365,12 @@ function djId(id: string): { pid: string; sku: string } | null {
   return !rest.length && DJ_ID.test(pid) && DJ_ID.test(sku) ? { pid, sku } : null;
 }
 /** our order number there: the shop's own id first, so two shops of one owner with one key never get each other's order back */
-const djOrderNo = (key: string) => `qz-${(process.env.SA_SHOP_ID ?? "").trim().replace(/[^a-z0-9-]/gi, "").slice(0, 30) || "shop"}-${key}`.slice(0, 64);
+/** the shop part of an order number we send a supplier: the hosted shop's own id; in the open-source version (every shop is "self") this install's tag */
+function shopTag(): string {
+  const id = (process.env.SA_SHOP_ID ?? "").trim().replace(/[^a-z0-9-]/gi, "").slice(0, 30) || "shop";
+  return isSelfHosted() ? `${id}${installTag()}`.slice(0, 30) : id;
+}
+const djOrderNo = (key: string) => `qz-${shopTag()}-${key}`.slice(0, 64);
 async function djProduct(c: DialectConn, pid: string): Promise<DjProduct> {
   let g: Awaited<ReturnType<typeof ask>>;
   try { g = await djAsk(c, "GET", `/products/${encodeURIComponent(pid)}`); }
@@ -462,6 +469,223 @@ export const dujiaoNext: SupplierDialect = {
   },
 };
 
+// ---------------------------------------------------------------- 异次元发卡 (acg-faka) 店铺对接, the 「对接」 one 异次元 shop uses to buy from another
+// The owner opens an account in the other shop and finds its 「商户 ID」 and 「商户密钥」 on the account page (用户中心 › 个人资料). Every call is a form POST to
+// https://对方域名/shared/…, with app_id = 商户ID and sign = md5 of the sorted non-empty fields "k=v&…" + "&key=" + 密钥; the 密钥 itself is
+// never sent. Answers are {code: 200, msg, data}. A trade is paid from our balance there; the cards come back in data.secret, one per line.
+// Money: only the refusals their code makes before it takes the balance (no balance, no stock, 停售, 最少 / 最多, a wrong key) are "not
+// charged"; any other answer to a trade is 结果未知. Their trade takes our request_no and refuses a second one with it, and newer versions
+// (3.8.6+) find that order again by it (/shared/commodity/queryByRequest).
+const YC_PATH = "/shared";
+/** a 异次元 店铺对接 address: https and the path exactly /shared */
+function isYiciyuan(url: string): boolean {
+  try {
+    const u = new URL(url.trim());
+    return u.protocol === "https:" && !u.search && !u.hash && !u.username && !u.password && u.pathname.replace(/\/+$/, "") === YC_PATH;
+  } catch { return false; }
+}
+/** PHP's urldecode: "+" is a space and %XX a byte; anything else as it is */
+function phpUrldecode(s: string): string {
+  const bytes: number[] = [];
+  const raw = Buffer.from(s, "utf8");
+  for (let i = 0; i < raw.length; i++) {
+    const b = raw[i]!;
+    const hex = b === 0x25 && i + 2 < raw.length ? raw.subarray(i + 1, i + 3).toString("latin1") : "";
+    if (b === 0x2b) bytes.push(0x20);
+    else if (/^[0-9a-fA-F]{2}$/.test(hex)) { bytes.push(parseInt(hex, 16)); i += 2; }
+    else bytes.push(b);
+  }
+  return Buffer.from(bytes).toString("utf8");
+}
+/**
+ * their signature: fields sorted by name, empty ones left out, "k=v" joined by "&", then "&key=密钥", md5 hex. They urldecode that whole
+ * line after encoding the fields, so the fields come out as they are and only the 密钥 part is decoded (a "+" in it counts as a space).
+ */
+export function yiciyuanSign(fields: Record<string, string>, secret: string): string {
+  const line = Object.keys(fields).filter((k) => k !== "sign" && fields[k] !== "").sort().map((k) => `${k}=${fields[k]}`).join("&");
+  return createHash("md5").update(`${line}&key=${phpUrldecode(secret)}`, "utf8").digest("hex");
+}
+const YC_MS = 30_000;
+const YC_ITEMS_MS = 90_000; // the whole goods tree of a big shop: several MB
+const ycNeedSecret = (c: DialectConn) => { if (!c.secret) throw new SupplierError("MISSING_API_KEY", "异次元要填商户 ID 和商户密钥两个：点「设置」把商户密钥填上"); };
+type YcAnswer = { status: number; code: number | null; msg: string; data: unknown };
+async function ycAsk(c: DialectConn, path: string, data: Record<string, string>, ms = YC_MS): Promise<YcAnswer> {
+  const fields: Record<string, string> = { ...data, app_id: c.apiKey };
+  fields.sign = yiciyuanSign(fields, c.secret ?? "");
+  const res = await c.fetch(`${new URL(c.baseUrl.trim()).origin}${path}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body: new URLSearchParams(fields).toString(), redirect: "error", signal: AbortSignal.timeout(ms), timeoutMs: ms - 5_000 });
+  const text = await res.text();
+  let j: Record<string, unknown> = {};
+  try { j = obj(JSON.parse(text)); } catch { j = {}; }
+  return { status: res.status, code: num(j.code), msg: str(String(j.msg ?? "").replace(/<[^>]*>/g, ""), 200), data: j.data };
+}
+const YC_KEY_WORDS = ["商户ID不存在", "密钥错误"];
+const ycKeyRefusal = (a: YcAnswer) => a.code !== 200 && YC_KEY_WORDS.some((w) => a.msg.includes(w)) ? new SupplierError("BAD_API_KEY", a.msg.includes("密钥") ? "商户密钥不对：到对方店的用户中心看「商户密钥」，重置过的话要换上新的" : "商户 ID 不对：填对方店用户中心里的「商户 ID」") : null;
+/** a refusal of a trade that their code makes before our balance is touched; null = we can't tell */
+function ycTradeRefusal(a: YcAnswer): SupplierError | null {
+  const m = a.msg;
+  const key = ycKeyRefusal(a);
+  if (key) return key;
+  if (m.includes("余额不足")) return new SupplierError("INSUFFICIENT_BALANCE", "异次元那边余额不够，先去对方店里充值");
+  if (m.includes("库存不足")) return new SupplierError("OUT_OF_STOCK", "异次元这个商品没货了");
+  if (/商品不存在|未开放对接|已停售|此商品类型不存在|SKU不存在/.test(m)) return new SupplierError("PRODUCT_NOT_FOUND", `异次元没有这个商品，或者不卖了：${m}`);
+  if (/最少购买|最多购买/.test(m)) return new SupplierError("REFUSED", `异次元说：${m}。把「每次进几张」改一下`);
+  if (m.includes("对接白名单")) return new SupplierError("REFUSED", "对方账号开了对接白名单：去对方会员中心把你服务器的 IP 加进白名单");
+  return null;
+}
+type YcItem = { code?: unknown; name?: unknown; description?: unknown; price?: unknown; user_price?: unknown; status?: unknown; delivery_way?: unknown; stock?: unknown; config?: unknown; widget?: unknown; minimum?: unknown; maximum?: unknown };
+const YC_CODE = /^[A-Za-z0-9]{1,40}$/;
+/** their config is ini text ("[category]" then "名字=价格" lines) or, from newer answers, already an object */
+function ycConfig(v: unknown): Record<string, Record<string, string>> {
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    const out: Record<string, Record<string, string>> = {};
+    for (const [sec, body] of Object.entries(v as Record<string, unknown>)) {
+      out[sec] = {};
+      for (const [k, x] of Object.entries(obj(body))) out[sec]![k] = typeof x === "object" ? JSON.stringify(x) : String(x ?? "");
+    }
+    return out;
+  }
+  const out: Record<string, Record<string, string>> = {};
+  let sec = "";
+  for (const line of String(v ?? "").split(/[\r\n]+/)) {
+    if (!line.trim()) continue;
+    const head = /\[(.*?)\]$/.exec(line);
+    if (head) { sec = head[1]!; out[sec] ??= {}; continue; }
+    const at = line.indexOf("=");
+    if (sec && at > 0) out[sec]![line.slice(0, at)] = line.slice(at + 1);
+  }
+  return out;
+}
+/** 种类 (their 「race」): name → price; {} = a plain item */
+const ycRaces = (p: YcItem): Record<string, string> => ycConfig(p.config).category ?? {};
+/** what the buyer would have to fill in: their widget list, less the "custom" ones they don't ask for */
+function ycAsks(p: YcItem): boolean {
+  let w: unknown = p.widget;
+  if (typeof w === "string") { try { w = w.trim() ? JSON.parse(w) : []; } catch { return true; } }
+  return (Array.isArray(w) ? w : Object.values(obj(w))).some((x) => obj(x).type !== "custom");
+}
+/** delivered by itself: from its own cards, nothing to fill in, no 多规格 to choose */
+const ycAuto = (p: YcItem) => num(p.delivery_way) === 0 && !ycAsks(p) && !ycConfig(p.config).sku;
+const ycText = (v: unknown, max: number) => str(String(v ?? "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " "), max);
+const ycName = (p: YcItem, race: string) => { const n = ycText(p.name, 120) || str(p.code, 40); return (race ? `${n}（${race.slice(0, 60)}）` : n).slice(0, 120); };
+/** the price an account pays from the list: the 种类's own, else 会员价, else the price (their group prices can make it lower) */
+const ycPrice = (p: YcItem, race: string): number | null => (race ? num(ycRaces(p)[race]) : (num(p.user_price) ?? 0) > 0 ? num(p.user_price) : num(p.price));
+/** 「商品code」 or 「商品code:种类」 */
+function ycId(id: string): { code: string; race: string } | null {
+  const at = id.indexOf(":");
+  const code = at < 0 ? id : id.slice(0, at), race = at < 0 ? "" : id.slice(at + 1);
+  return YC_CODE.test(code) && race.length <= 60 ? { code, race } : null;
+}
+/** their item answer: one item (3.1.2+), or a tree of categories (3.1.1 and older), from which the one with our code */
+function ycUnwrap(data: unknown, code: string): YcItem | null {
+  const d = obj(data);
+  if ("name" in d || "price" in d) return d as YcItem;
+  for (const g of Array.isArray(data) ? data : Object.values(d)) for (const x of Array.isArray(obj(g).children) ? (obj(g).children as unknown[]) : []) if (str(obj(x).code, 40) === code) return obj(x) as YcItem;
+  return null;
+}
+async function ycItem(c: DialectConn, code: string): Promise<YcItem> {
+  let a: YcAnswer;
+  try { a = await ycAsk(c, "/shared/commodity/item", { code, sharedCode: code }); }
+  catch (e) { throw new SupplierError("GET_PRODUCT_FAILED", `异次元连不上：${e instanceof Error ? e.message : String(e)}`.slice(0, 160)); }
+  const key = ycKeyRefusal(a);
+  if (key) throw key;
+  if (a.code !== 200) throw new SupplierError(/商品不存在|未开放对接/.test(a.msg) ? "PRODUCT_NOT_FOUND" : "GET_PRODUCT_FAILED", `异次元答${a.msg ? `：${a.msg}` : ` HTTP ${a.status}`}`);
+  const p = ycUnwrap(a.data, code);
+  if (!p) throw new SupplierError("PRODUCT_NOT_FOUND", `异次元没有这个商品：${code}`);
+  return p;
+}
+async function ycStock(c: DialectConn, code: string, race: string): Promise<number | null> {
+  const a = await ycAsk(c, "/shared/commodity/stock", { code, race });
+  if (a.code === 200) { const n = num(obj(a.data).stock); return n === null || n < 0 ? null : n; }
+  if (a.status !== 404 && a.status !== 405) return null;
+  // older versions: no stock call; their inventory answers the cards left
+  const b = await ycAsk(c, "/shared/commodity/inventory", { sharedCode: code, race });
+  const n = b.code === 200 ? num(obj(b.data).count) : null;
+  return n === null || n < 0 ? null : n;
+}
+/** our request number there: letters and digits only, at most 32; this install and this order, so asking again finds the same order */
+const ycRequestNo = (key: string) => createHash("md5").update(`qz-${shopTag()}-${key}`, "utf8").digest("hex");
+/** the cards of an answer we take as delivered, or 结果未知 */
+function ycCards(d: Record<string, unknown>, quantity: number, requestNo: string): string[] {
+  const where = `去对方店里「购买记录」看这一单（请求号 ${requestNo}）`;
+  if ("delivery_status" in d && num(d.delivery_status) !== 1) throw new SupplierError(UNCLEAR, `异次元收了这一单，还没发货：${where}`);
+  const secret = typeof d.secret === "string" ? d.secret.trim() : "";
+  if (!secret) throw new SupplierError(UNCLEAR, `异次元说成交了，但没有给卡密：${where}`);
+  if (quantity === 1) return [secret.slice(0, 2000)];
+  const lines = secret.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  if (lines.length === quantity) return lines.map((x) => x.slice(0, 2000));
+  throw new SupplierError(UNCLEAR, `异次元发来 ${lines.length} 行，买的是 ${quantity} 个，对不上：${where}`);
+}
+export const yiciyuan: SupplierDialect = {
+  name: "异次元发卡",
+  how: "异次元发卡店铺对接",
+  async list(c) {
+    ycNeedSecret(c);
+    let hello: YcAnswer;
+    try { hello = await ycAsk(c, "/shared/authentication/connect", {}); }
+    catch (e) { throw new SupplierError("LIST_FAILED", `异次元连不上：${e instanceof Error ? e.message : String(e)}`.slice(0, 160)); }
+    const key = ycKeyRefusal(hello);
+    if (key) throw key;
+    if (hello.code !== 200) throw new SupplierError("LIST_FAILED", hello.code === null ? `异次元没有正常回答（HTTP ${hello.status}）：网址是不是 https://对方域名/shared，对方有没有防火墙挡住` : `异次元答：${hello.msg}`);
+    const r = await ycAsk(c, "/shared/commodity/items", {}, YC_ITEMS_MS);
+    if (r.code !== 200) throw new SupplierError("LIST_FAILED", `异次元商品列表答${r.msg ? `：${r.msg}` : ` HTTP ${r.status}`}`);
+    const out: SupplyProduct[] = [];
+    for (const g of Array.isArray(r.data) ? r.data : Object.values(obj(r.data))) {
+      for (const x of Array.isArray(obj(g).children) ? (obj(g).children as unknown[]) : []) {
+        const p = obj(x) as YcItem, code = str(p.code, 40);
+        if (!YC_CODE.test(code) || (p.status !== undefined && num(p.status) !== 1)) continue;
+        const races = Object.keys(ycRaces(p)).filter((k) => k.length <= 60);
+        const about = ycText(p.description, 1000), auto = ycAuto(p);
+        if (!races.length) out.push({ id: code, name: ycName(p, ""), price: ycPrice(p, ""), currency: "CNY", stock: num(p.stock), auto, about });
+        // the stock in the list is all 种类 together: unknown for one
+        else for (const race of races) out.push({ id: `${code}:${race}`, name: ycName(p, race), price: ycPrice(p, race), currency: "CNY", stock: num(p.stock) === 0 ? 0 : null, auto, about });
+        if (out.length >= 1000) return out.slice(0, 1000);
+      }
+    }
+    return out;
+  },
+  async stock(c, productId) {
+    const id = ycId(productId);
+    if (!id || !c.secret) return null;
+    try { return await ycStock(c, id.code, id.race); } catch { return null; }
+  },
+  async buy(c, a) {
+    ycNeedSecret(c);
+    const id = ycId(a.productId);
+    if (!id) throw new SupplierError("PRODUCT_NOT_FOUND", "异次元的商品编号是商品的对接 CODE（有种类的是「CODE:种类」），在「用在哪些商品」里从列表选");
+    // first what it is (nothing is charged by a look)
+    const p = await ycItem(c, id.code);
+    if (p.status !== undefined && num(p.status) !== 1) throw new SupplierError("PRODUCT_NOT_FOUND", `异次元这个商品停售了：${id.code}`);
+    const races = ycRaces(p);
+    if (Object.keys(races).length ? !Object.hasOwn(races, id.race) : id.race !== "") throw new SupplierError("PRODUCT_NOT_FOUND", `异次元这个商品没有这个种类：${a.productId}`);
+    const hit = supplyBannedWords(`${ycText(p.name, 300)} ${ycText(p.description, 1000)} ${id.race}`, c.banned);
+    if (hit.length) throw bannedRefusal(hit);
+    if (!ycAuto(p)) throw new SupplierError("NEEDS_EMAIL_ACTIVATION", "异次元这个商品是人工发货、要填资料或者要选规格，不能自动进货");
+    const min = num(p.minimum) ?? 0, max = num(p.maximum) ?? 0;
+    if (min > 0 && a.quantity < min) throw new SupplierError("REFUSED", `异次元这个商品最少买 ${min} 个：把「每次进几张」改到 ${min} 以上`);
+    if (max > 0 && a.quantity > max) throw new SupplierError("REFUSED", `异次元这个商品一次最多买 ${max} 个：把「每次进几张」改到 ${max} 以内`);
+    let left: number | null = null;
+    try { left = await ycStock(c, id.code, id.race); } catch { left = null; }
+    if (left !== null && left < a.quantity) throw new SupplierError("OUT_OF_STOCK", left === 0 ? "异次元这个商品没货了" : `异次元这个商品只剩 ${left} 个：把「每次进几张」改到 ${left} 以内`);
+    const requestNo = ycRequestNo(a.idempotencyKey);
+    let r: YcAnswer;
+    try {
+      r = await ycAsk(c, "/shared/commodity/trade", { shared_code: id.code, race: id.race, num: String(a.quantity), card_id: "0", device: "0", password: "", contact: `qz${requestNo.slice(0, 16)}`, request_no: requestNo }, 50_000);
+    } catch (e) {
+      throw new SupplierError(UNCLEAR, `异次元下单没有回音（${e instanceof Error ? e.message.slice(0, 60) : "超时"}）：去对方店里「购买记录」看有没有这一单（请求号 ${requestNo}）`);
+    }
+    if (r.code === 200) return ycCards(obj(r.data), a.quantity, requestNo);
+    if (/request ID already exists/i.test(r.msg)) {
+      // asked before and taken there: get that order back, never buy again
+      const q = await ycAsk(c, "/shared/commodity/queryByRequest", { request_no: requestNo }).catch(() => null);
+      const d = obj(q?.data);
+      if (q?.code === 200 && d.found === true && num(d.status) === 1) return ycCards(d, a.quantity, requestNo);
+      throw new SupplierError(UNCLEAR, `异次元说这一单以前已经下过了，但拿不回卡密：去对方店里「购买记录」看（请求号 ${requestNo}）`);
+    }
+    if (r.code !== null) { const no = ycTradeRefusal(r); if (no) throw no; }
+    throw new SupplierError(UNCLEAR, `异次元答${r.msg ? `：${r.msg}` : ` HTTP ${r.status}`}，扣没扣钱说不清：去对方店里「购买记录」看（请求号 ${requestNo}）`);
+  },
+};
+
 /** the line 「接法：…」 for an address in the 总控台's 货源审核 */
 export function supplierHow(baseUrl: string | null | undefined): string {
   const d = dialectFor(baseUrl);
@@ -478,7 +702,7 @@ export function supplierFailNote(e: unknown, baseUrl: string | null | undefined)
 /**
  * The way of talking for an owner's supplier address; null = the ProdSeller protocol. The host has to be exactly theirs: no
  * "contains" or "ends with", so api.eklas.dev.example.com or www.cupponhub.shop are not them (and were passed, if at all, as other hosts).
- * 独角数卡 Next (any host) is known by the exact path /api/v1/upstream.
+ * 独角数卡 Next (any host) is known by the exact path /api/v1/upstream, 异次元发卡 by /shared.
  */
 export function dialectFor(baseUrl: string | null | undefined): SupplierDialect | null {
   const h = hostOf(baseUrl ?? "");
@@ -487,5 +711,7 @@ export function dialectFor(baseUrl: string | null | undefined): SupplierDialect 
   if (h === "batman.sarl") return ventebot;
   // 独角数卡 Next runs on each 站长's own domain: its whole path says so; the host is still passed in 货源审核 like any other
   if (h && isDujiaoNext(baseUrl ?? "")) return dujiaoNext;
+  // 异次元发卡 likewise: on the 站长's own domain, known by the path /shared
+  if (h && isYiciyuan(baseUrl ?? "")) return yiciyuan;
   return null;
 }

@@ -55,10 +55,10 @@ import { auditLine, OPERATOR_WORD, snapshotLabel } from "./admin/auditWords"; //
 import { BigOrderCard } from "./admin/BigOrderCard"; // 大单先放行
 import { StopCard } from "./admin/StopCard"; // 风控页最上面的紧急停止 (后台重整第 7 步)
 import { IncomeSummary } from "./admin/IncomeSummary"; // 收入页最上面 (后台重整第 7 步)
-import { isDujiaoNextUrl, SupplyBindPanel, SupplyProtocolNote } from "./admin/SupplyBind"; // 货源平台 › 开始用、用在哪些商品 (2026-11-10)
+import { isDujiaoNextUrl, isYiciyuanUrl, SupplyBindPanel, SupplyProtocolNote } from "./admin/SupplyBind"; // 货源平台 › 开始用、用在哪些商品 (2026-11-10)
 import { ShopLookPage } from "./admin/ShopLookPage"; // 外观：先选店铺样式（单页版 / 商城版），再选配色 (2026-11-09)
 import { ShopExport } from "./ShopExport"; // 导出全部数据 (B 端清单第 2b 步)
-import { ShopImport } from "./ShopImport"; // 单店版搬家
+import { FakaImport, ShopImport } from "./ShopImport"; // 单店版搬家
 import { RetailCloseCard } from "./RetailClose"; // 停止零售 (B 端清单第 0 步)
 import { BrandCoverUpload } from "./BrandCover"; // 商品主图
 
@@ -2405,7 +2405,7 @@ export function AdminApp() {
             <div className="adm-orders">
               <div className="adm-prod-head"><h1>数据导出</h1></div>
               <ShopExport />
-              {isSelfHosted() ? <ShopImport /> : null}
+              {isSelfHosted() ? <><ShopImport /><FakaImport /></> : null}
             </div>
           )}
           {page === "aisupport" && <AiSupportAdmin />}
@@ -2787,7 +2787,9 @@ export function AdminApp() {
             const formType = formInstanceType(instForm.type, typeChoices.map((a) => a.type), hosted);
             const hostedSupplyForm = hosted && !!adaptersQ.data?.adapters.find((a) => a.type === formType)?.supply;
             // 独角数卡 Next 站点对接: its address ends in /api/v1/upstream, and it signs with a Secret too (sealed, never shown again)
-            const signedSupplier = hosted && formType === "prodseller" && instForm.custom && isDujiaoNextUrl(instForm.baseUrl);
+            // 异次元发卡 店铺对接 likewise: /shared, its 商户ID goes in API Key and its 密钥 in Secret
+            const yiciyuan = hosted && formType === "prodseller" && instForm.custom && isYiciyuanUrl(instForm.baseUrl);
+            const signedSupplier = yiciyuan || (hosted && formType === "prodseller" && instForm.custom && isDujiaoNextUrl(instForm.baseUrl));
             const blank = () => { setInstForm({ id: 0, key: "", name: "", type: hosted ? (typeChoices[0]?.type ?? "manual") : "manual", mode: "mock", baseUrl: "", authType: "none", envRef: "", timeoutSec: 10, retryCount: 0, configJson: "{}", notes: "", capabilities: {}, custom: false }); setInstSecrets({ api_key: "", api_secret: "", set: { api_key: false, api_secret: false } }); setInstMsg(""); };
             const refresh = () => qc.invalidateQueries({ queryKey: ["admin-instances"] });
             return (
@@ -2845,11 +2847,11 @@ export function AdminApp() {
                   <Field label="名字（自己认得出就行）">{(id) => <input id={id} className="adm-input" aria-label="实例显示名" value={instForm.name} onChange={(e) => setInstForm({ ...instForm, name: e.target.value })} placeholder="比如：XX 货源" />}</Field>
                   <Field label="哪个平台">{(id) => <select id={id} className="adm-input" aria-label="实例类型" value={hosted && formType === "prodseller" && instForm.custom ? "prodseller:custom" : formType} onChange={(e) => setInstForm(e.target.value === "prodseller:custom" ? { ...instForm, type: "prodseller", custom: true } : { ...instForm, type: e.target.value, custom: false, baseUrl: hosted ? "" : instForm.baseUrl })}>{hosted ? typeChoices.flatMap((a) => a.type === "prodseller" ? [<option key="prodseller" value="prodseller">ProdSeller</option>, <option key="prodseller:custom" value="prodseller:custom">其他平台（自己填网址）</option>] : [<option key={a.type} value={a.type}>{a.label}</option>]) : <><optgroup label="可自动调用的接口">{typeChoices.map((a) => <option key={a.type} value={a.type}>{a.label}{a.payment ? "（支付）" : a.cardPlatform ? "（卡台）" : a.supply ? "（货源）" : ""}</option>)}</optgroup><optgroup label="旧分类（只能人工或模拟）">{Object.entries(LEGACY_INSTANCE_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</optgroup></>}</select>}</Field>
                   {hosted && formType === "prodseller" && instForm.custom ? <Field label="平台网址（对方给的接口地址）">{(id) => <input id={id} className="adm-input" aria-label="平台接口地址" inputMode="url" value={instForm.baseUrl} onChange={(e) => setInstForm({ ...instForm, baseUrl: e.target.value.trim() })} placeholder="https://对方的域名/v1" />}</Field> : null}
-                  <Field label={hosted && formType === "prodseller" ? "API Key（对方给你的钥匙，只写不读，加密保存）" : "API Key / 商户号（只写不读，加密保存）"}>{(id) => <input id={id} className="adm-input" aria-label="实例API Key" type="password" autoComplete="new-password" value={instSecrets.api_key} placeholder={instSecrets.set.api_key ? "已填，留空不改" : "平台给你的 Key"} onChange={(e) => setInstSecrets({ ...instSecrets, api_key: e.target.value })} />}</Field>
-                  {hosted && formType === "prodseller" && !signedSupplier ? null : <Field label={signedSupplier ? "Secret（对方和 API Key 一起给你的，只写不读，加密保存）" : "Secret / 签名密钥（只写不读，加密保存）"}>{(id) => <input id={id} className="adm-input" aria-label="实例Secret" type="password" autoComplete="new-password" value={instSecrets.api_secret} placeholder={instSecrets.set.api_secret ? "已填，留空不改" : "没有就不填"} onChange={(e) => setInstSecrets({ ...instSecrets, api_secret: e.target.value })} />}</Field>}
+                  <Field label={yiciyuan ? "商户 ID（对方店用户中心里的，只写不读，加密保存）" : hosted && formType === "prodseller" ? "API Key（对方给你的钥匙，只写不读，加密保存）" : "API Key / 商户号（只写不读，加密保存）"}>{(id) => <input id={id} className="adm-input" aria-label="实例API Key" type="password" autoComplete="new-password" value={instSecrets.api_key} placeholder={instSecrets.set.api_key ? "已填，留空不改" : "平台给你的 Key"} onChange={(e) => setInstSecrets({ ...instSecrets, api_key: e.target.value })} />}</Field>
+                  {hosted && formType === "prodseller" && !signedSupplier ? null : <Field label={yiciyuan ? "商户密钥（和商户 ID 在同一页，只写不读，加密保存）" : signedSupplier ? "Secret（对方和 API Key 一起给你的，只写不读，加密保存）" : "Secret / 签名密钥（只写不读，加密保存）"}>{(id) => <input id={id} className="adm-input" aria-label="实例Secret" type="password" autoComplete="new-password" value={instSecrets.api_secret} placeholder={instSecrets.set.api_secret ? "已填，留空不改" : "没有就不填"} onChange={(e) => setInstSecrets({ ...instSecrets, api_secret: e.target.value })} />}</Field>}
                   {hostedSupplyForm ? null : <Field label="测试还是正式">{(id) => <select id={id} className="adm-input" aria-label="实例模式" value={instForm.mode} onChange={(e) => setInstForm({ ...instForm, mode: e.target.value })}><option value="mock">测试（不会真的进货、花钱）</option><option value="live">正式</option></select>}</Field>}
                 </div>
-                {hosted && formType === "prodseller" && instForm.custom ? <><p className="adm-field-hint">保存后网址会交给平台审核（只通过你认得、靠得住的平台），通过后会发邮件告诉你，再点「开始用」。你的钥匙只存在你的店里。</p>{signedSupplier ? <p className="adm-field-hint">这是独角数卡 Next 的站点对接：在对方店里申请 API 对接，等对方站长审核通过，把对方给的 API Key 和 Secret 都填上（Secret 只显示一次，记得先存好）。不用给对方 IP。</p> : null}<SupplyProtocolNote /></> : null}
+                {hosted && formType === "prodseller" && instForm.custom ? <><p className="adm-field-hint">保存后网址会交给平台审核（只通过你认得、靠得住的平台），通过后会发邮件告诉你，再点「开始用」。你的钥匙只存在你的店里。</p>{yiciyuan ? <p className="adm-field-hint">这是异次元发卡的店铺对接：先在对方店里注册一个账号、充好余额，登录后在用户中心的个人资料里能看到「商户 ID」和「商户密钥」，两个都填上。网址写 https://对方域名/shared。进货花的是你在对方店里的余额。对方账号开了对接白名单的话，把你服务器的 IP 加进去。</p> : signedSupplier ? <p className="adm-field-hint">这是独角数卡 Next 的站点对接：在对方店里申请 API 对接，等对方站长审核通过，把对方给的 API Key 和 Secret 都填上（Secret 只显示一次，记得先存好）。不用给对方 IP。</p> : null}<SupplyProtocolNote /></> : null}
                 {INSTANCE_CONFIG_HINT[instForm.type] && !(hosted && formType === "prodseller") ? <p className="adm-field-hint">{INSTANCE_CONFIG_HINT[instForm.type]}</p> : null}
                 <MoreSettings title="技术设置（一般不用动）">
                   <div className="adm-inst-form">

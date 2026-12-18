@@ -6,11 +6,14 @@
 // The pictures the export carries (图片/) go into this shop's upload folders. What never comes along: the export never had passwords, key hashes or secret settings, so receiving methods arrive switched off
 // (the owner fills in the keys again), partners and wholesalers get new keys, old order-lookup links stop working.
 // Legal documents stay this shop's own (the hosted ones name Q站 as the technical service), the audit log starts afresh.
-import { audit, checkScope } from "../actions";
+import { Actions, audit, checkScope } from "../actions";
+import { blockedWordsIn, enforcePlatformRules, reviewList } from "../core/platform";
+import { currentPlan } from "../core/plan";
+import { fakaPlan, readFakaBackup, writeFaka } from "./faka_import";
 import { sq } from "../core/db";
 import { isSelfHosted } from "../core/hosted";
 import { settingDef, validateSetting } from "../core/settings_registry";
-import { defineAction, z, type Ctx } from "../space-sdk";
+import { defineAction, z, type ActionDef, type Ctx } from "../space-sdk";
 import { encryptVoucherCode, hashVoucherCode } from "../voucher_crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -159,6 +162,11 @@ export async function importShopPack(ctx: Ctx, file: Buffer, dryRun: boolean): P
   return { ok: true, plan };
 }
 
+/** the first 20 of a list, and how many more */
+function listSome(items: string[]): string {
+  return items.length > 20 ? `${items.slice(0, 20).join("、")} 等 ${items.length} 个` : items.join("、");
+}
+
 const planOut = z.object({ shop: z.string(), exportedAt: z.string(), counts: z.record(z.string(), z.number()), settings: z.number(), warnings: z.array(z.string()) });
 const empty = { shop: "", exportedAt: "", counts: {}, settings: 0, warnings: [] };
 
@@ -175,6 +183,53 @@ export const ShopImportActions = {
       if (!r.ok) return { ok: false, reason: r.reason, plan: empty };
       if (!args.dryRun) await audit(ctx, auth.caller.operatorType, "shop.data_imported", "shop", { from: r.plan.shop, exportedAt: r.plan.exportedAt, counts: r.plan.counts, settings: r.plan.settings }, { operatorType: auth.caller.operatorType, operatorId: auth.caller.operatorId });
       return { ok: true, reason: "ok", plan: r.plan };
+    },
+  }),
+  // 从异次元发卡、独角数卡 Next 搬来 (modules/faka_import.ts): their database backup, looked at first, written with a fresh code
+  adminImportFakaBackup: defineAction({
+    request: z.object({ apiKey: z.string(), fileBase64: z.string().min(1), dryRun: z.boolean().default(true) }),
+    response: z.object({ ok: z.boolean(), reason: z.string(), plan: z.object({ from: z.string(), counts: z.record(z.string(), z.number()), warnings: z.array(z.string()) }) }),
+    async handler(ctx, args) {
+      const none = { from: "", counts: {}, warnings: [] };
+      if (!isSelfHosted()) return { ok: false, reason: "self_hosted_only: 搬家只在 Q站 单店版里用", plan: none };
+      const auth = await checkScope(ctx, args.apiKey, "export:sensitive", "adminImportFakaBackup");
+      if (!auth.ok) return { ok: false, reason: auth.reason, plan: none };
+      if (!auth.caller.isOwner) return { ok: false, reason: "forbidden: 只有店主能搬家", plan: none };
+      const data = readFakaBackup(Buffer.from(args.fileBase64, "base64"));
+      if (typeof data === "string") return { ok: false, reason: data, plan: none };
+      if (!data.products.length) return { ok: false, reason: "empty_backup: 备份里没有商品", plan: none };
+      const plan = fakaPlan(data);
+      // what the 禁售词 will hold back, named before anything is written
+      const words = currentPlan(ctx).state?.blockedWords ?? [];
+      const willHold = words.length ? data.products.flatMap((p) => {
+        const hit = blockedWordsIn(`${p.name} ${p.description} ${p.specs.map((s) => s.name).join(" ")}`, words);
+        return hit.length ? [`「${p.name}」（碰到：${hit.join("、")}）`] : [];
+      }) : [];
+      if (willHold.length) plan.warnings.unshift(`有 ${willHold.length} 个商品碰到了禁售词，搬过来先不上架：${listSome(willHold)}。改好了再上架，或者到「更多功能 › 安全 › 风控」改禁售词`);
+      const db = sq(ctx);
+      if (MUST_BE_EMPTY.some((t) => (db.query(`SELECT COUNT(*) n FROM ${t}`).get() as { n: number }).n > 0)) return { ok: false, reason: "shop_not_empty: 这家店已经有商品、卡密或订单了。搬家只能搬进一家新装好的店，免得两边的数据混在一起", plan };
+      if (args.dryRun) return { ok: true, reason: "ok", plan };
+      const run = async (name: string, a: Record<string, unknown>) => {
+        const def = (Actions as unknown as Record<string, ActionDef>)[name]!;
+        const parsed = def.request.safeParse({ ...a, apiKey: args.apiKey });
+        if (!parsed.success) return { ok: false, reason: `bad_input: ${parsed.error.issues[0]?.path.join(".") ?? ""} ${parsed.error.issues[0]?.message ?? ""}` };
+        return (await def.handler(ctx, parsed.data)) as Record<string, any>;
+      };
+      const w = await writeFaka(ctx, data, run);
+      if (!w.ok) return { ok: false, reason: w.reason, plan };
+      try { enforcePlatformRules(ctx); } catch { /* the jobs do it again within minutes */ }
+      // after: exactly which specs were held and why (the same list 「风控」 shows)
+      if (willHold.length) plan.warnings.shift();
+      const why = new Map(reviewList(ctx).map((r) => [r.specId, r.words]));
+      const held = w.wanted.flatMap((id) => {
+        const sp = db.query("SELECT s.is_sellable v, s.name n, b.name p FROM specs s LEFT JOIN brands b ON b.id = s.brand_id WHERE s.id = ?").get(id) as { v: number; n: string; p: string | null } | null;
+        if (!sp || sp.v) return [];
+        const hit = why.get(id);
+        return [`「${sp.p ? `${sp.p} · ` : ""}${sp.n}」${hit?.length ? `（碰到：${hit.join("、")}）` : ""}`];
+      });
+      if (held.length) plan.warnings.unshift(`有 ${held.length} 个规格碰到了禁售词，先没上架：${listSome(held)}。改好了再上架（禁售词在「更多功能 › 安全 › 风控」里可以改）`);
+      await audit(ctx, auth.caller.operatorType, "shop.data_imported", "shop", { from: plan.from, counts: plan.counts }, { operatorType: auth.caller.operatorType, operatorId: auth.caller.operatorId });
+      return { ok: true, reason: "ok", plan };
     },
   }),
 };

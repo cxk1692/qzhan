@@ -329,6 +329,22 @@ export function GptAutoAdmin() {
   );
 }
 
+/** 还没有账户的店主从这里注册：带邀请码的注册链接，邀请码单独写出来、能复制（注册页没自动填上时照着填）。 */
+function SignupBox({ p }: { p: Platform }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => { void navigator.clipboard?.writeText(p.inviteCode).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }).catch(() => undefined); };
+  return (
+    <div className="mt-2 rounded-[12px] border border-white/10 bg-white/[0.04] p-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <a href={p.signup} target="_blank" rel="noopener noreferrer" className={`${goldBtn} inline-block`} style={gold}>注册 {p.name} ↗</a>
+        {p.inviteCode ? <span className="text-[12px] text-white/75">邀请码 <b className="font-mono text-[13px] text-white">{p.inviteCode}</b></span> : null}
+        {p.inviteCode ? <button type="button" onClick={copy} className={lineBtn}>{copied ? "已复制" : "复制邀请码"}</button> : null}
+      </div>
+      {p.inviteCode ? <p className="mt-1.5 text-[11px] leading-relaxed text-white/50">这是本项目作者的邀请码。注册页上没自动填好，就复制了填进去。用它注册，{p.name} 会给作者一点返利，这钱是 {p.name} 出的，不加在你身上。</p> : null}
+    </div>
+  );
+}
+
 /** 第 1 步的一个平台：怎么拿钥匙、贴钥匙（只能写）、保存并测试连接、测试连接、断开。 */
 function PlatformCard({ p, busy, run }: { p: Platform; busy: string; run: Run }) {
   const c = p.connected;
@@ -364,7 +380,8 @@ function PlatformCard({ p, busy, run }: { p: Platform; busy: string; run: Run })
           <ol className="mt-1 list-decimal space-y-1 pl-5 text-[12px] leading-relaxed text-white/70">
             {p.howTo.map((s, i) => <li key={i}>{s}</li>)}
           </ol>
-          {p.site ? <a href={p.site} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-[12px] font-bold underline" style={{ color: GOLD_HI }}>打开 {p.name} 官网 ↗</a> : null}
+          {p.signup ? <SignupBox p={p} /> : null}
+          {p.site ? <a href={p.site} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-[12px] font-bold underline" style={{ color: GOLD_HI }}>{p.signup ? `已经有账户：打开 ${p.name} 官网 ↗` : `打开 ${p.name} 官网 ↗`}</a> : null}
           <div className="mt-2 grid gap-2 md:grid-cols-2">
             <label className="block"><span className={label}>{p.keyLabel}</span><input type="password" autoComplete="new-password" aria-label={`${p.name} ${p.keyLabel}`} value={key} onChange={(e) => setKey(e.target.value)} placeholder={c?.keySet ? "已保存（不显示）；要换就贴新的" : "贴在这里"} className={input} /></label>
             {p.secretLabel ? <label className="block"><span className={label}>{p.secretLabel}</span><input type="password" autoComplete="new-password" aria-label={`${p.name} ${p.secretLabel}`} value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={c?.secretSet ? "已保存（不显示）；要换就贴新的" : "贴在这里"} className={input} /></label> : null}

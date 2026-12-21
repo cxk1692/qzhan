@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Q站 单店版 安装脚本。请先下载、看一眼、再运行（不要 curl | bash）：
+# Q站 卡网 安装脚本。请先下载、看一眼、再运行（不要 curl | bash）：
 #   curl -fsSLO https://github.com/sanqian30006688/qzhan/releases/latest/download/install.sh
 #   sudo bash install.sh
 # 它会：装 Docker（没装的话，先问你）→ 问你的域名、邮箱、店名 → 下载这一版的安装包并核对 sha256 →
@@ -155,7 +155,7 @@ chmod 755 "$QZHAN_HOME/bin/qzhan"
 ln -sf "$QZHAN_HOME/bin/qzhan" /usr/local/bin/qzhan
 ( umask 077
   {
-    echo "# Q站 单店版的设置（install.sh 写的；改了以后运行 sudo qzhan start）"
+    echo "# Q站 卡网的设置（install.sh 写的；改了以后运行 sudo qzhan start）"
     echo "QZHAN_DOMAIN=$DOMAIN"
     echo "QZHAN_EMAIL=$EMAIL"
     echo "QZHAN_NAME=\"$NAME\""

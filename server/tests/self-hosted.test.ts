@@ -38,7 +38,7 @@ describe("a self-hosted shop", () => {
   test("the plan says 单店版: every feature on but the ones only Q站's 总控台 can run, no expiry, nothing to renew, upgrade or top up", async () => {
     const r = await s.call("adminPlanStatus", { apiKey: OWNER_KEY });
     expect(r.ok).toBe(true);
-    expect([r.hosted, r.selfHosted, r.planName, r.stage]).toEqual([true, true, "单店版", "active"]);
+    expect([r.hosted, r.selfHosted, r.planName, r.stage]).toEqual([true, true, "Q站 卡网", "active"]);
     expect([r.renewUrl, r.upgradeUrl, r.fee.topupUrl, r.expiresAt]).toEqual(["", "", "", 0]);
     expect(r.features.length).toBe(Object.keys(PLAN_FEATURES).length);
     expect(r.features.filter((f: { allowed: boolean }) => !f.allowed).map((f: { key: string }) => f.key).sort()).toEqual([...SELF_HOSTED_OFF].sort());
@@ -245,7 +245,11 @@ describe("the 单店版 owner guide", () => {
     // the one place 推特 may appear: the maintainer's own contact for feedback (README 「反馈和交流」, 关于 page)
     const contact = "到推特找 Q站 的作者：[@starry2023](https://x.com/starry2023)";
     expect(guide.split(contact).length).toBe(2);
-    const rest = guide.split(contact).join("");
+    // …and what doesn't come along from a hosted shop is said once, where its owner reads how to move
+    const left = guide.split("\n").filter((l) => l.includes("不会跟过来："));
+    expect(left.length).toBe(1);
+    for (const w of ["Telegram 订单提醒", "Telegram 管店", "全网比价", "每日行情", "同行动态", "拿货", "BBpay"]) expect([w, left[0]!.includes(w)]).toEqual([w, true]);
+    const rest = guide.split(contact).join("").split(left[0]!).join("");
     for (const w of ["问助手", "实名认证", "qqai.app", "BBpay", "推特", "按单付费", "Telegram 提醒", "全网比价", "拿货", "今日行情", "同行动态", "工作人员"]) expect(rest).not.toContain(w);
     expect(guide).not.toMatch(/(?<!手)续费/); // 手续费 is a payment's own fee
     expect(guide).toContain("## Stripe 开通说明");
@@ -255,6 +259,15 @@ describe("the 单店版 owner guide", () => {
     expect(items.length).toBeGreaterThanOrEqual(16);
     for (const it of items) { expect(it).toContain("**怎么出事：**"); expect(it).toMatch(/\*\*(Q站 怎么防|你要做的)：\*\*/); }
     expect(guide).toContain("(pitfalls.md)");
+  });
+  test("README and the guide speak of the shop and what it does, not of an edition that lacks something", () => {
+    const readme = readFileSync(join(root, "README.md"), "utf8");
+    expect(readme.startsWith("# Q站 卡网\n")).toBe(true);
+    for (const [f, text] of [["README.md", readme], ["docs/owner-guide.md", guide], ["docs/pitfalls.md", pitfalls]] as const) expect([f, text.includes("单店版")]).toEqual([f, false]);
+    const what = readme.slice(readme.indexOf("## 都有什么"), readme.indexOf("## 装一家店"));
+    expect(what).toContain("装好就是全部功能：不分档、不到期");
+    // nothing in the list of features that only Q站's own servers could do
+    for (const w of ["Telegram 订单提醒", "Telegram 管店", "全网比价", "每日行情", "同行动态", "拿货", "BBpay"]) expect([w, what.includes(w)]).toEqual([w, false]);
   });
   test("the admin links to it", () => {
     const web = join(import.meta.dir, "../../web/src");

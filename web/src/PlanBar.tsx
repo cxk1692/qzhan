@@ -196,7 +196,7 @@ function AboutSelfHosted() {
     <div>
       <h1 className="font-display text-[26px] font-black">关于</h1>
       <div className="mt-3 rounded-[18px] border border-white/10 bg-white/[0.04] p-4">
-        <p className="text-[20px] font-black">由 Q站 搭建 · 单店版</p>
+        <p className="text-[20px] font-black">由 Q站 搭建</p>
         <p className="mt-1 text-[13px] leading-relaxed text-white/60">这家店装在你自己的服务器上：没有套餐、没有到期日，所有功能都开着，不用续费。{v.data ? `现在的版本：${v.data}。` : ""}</p>
         <p className="mt-2 text-[13px] leading-relaxed text-white/60">Q站 的介绍和使用说明：{link(QZHAN_PROJECT_URL, QZHAN_PROJECT_URL.replace(/^https:\/\//, ""))}</p>
       </div>

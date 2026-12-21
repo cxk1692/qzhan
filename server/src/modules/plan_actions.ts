@@ -47,7 +47,7 @@ export const PlanActions = {
       // 单店版: no plan, no paid-until, nothing to renew, no 禁售清单 to accept; the review list is what hit the owner's own 禁售词
       if (isSelfHosted()) {
         return {
-          ok: true, reason: "ok", ...empty, hosted: true, selfHosted: true, plan: v.plan, planName: "单店版", stage: v.stage, stageText: "所有功能都开着", hasState: true,
+          ok: true, reason: "ok", ...empty, hosted: true, selfHosted: true, plan: v.plan, planName: "Q站 卡网", stage: v.stage, stageText: "所有功能都开着", hasState: true,
           aupAccepted: true, review: reviewList(ctx).map((r) => ({ specId: r.specId, name: r.name, words: r.words })),
           selfRules: { words: v.state?.blockedWords ?? [], payIpCheck: v.state?.payIpCheck === true },
           features: Object.entries(PLAN_FEATURES).map(([key, f]) => ({ key, label: f.label, allowed: featureAllowed(ctx, key), plan: "", addon: "" })),

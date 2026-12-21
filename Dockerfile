@@ -18,7 +18,7 @@ RUN cd server && bun run build.ts && cd ../web && bunx vite build
 
 FROM ${BUN_SLIM_IMAGE}
 ARG QZHAN_VERSION=dev
-LABEL org.opencontainers.image.title="Q站 单店版" \
+LABEL org.opencontainers.image.title="Q站 卡网" \
       org.opencontainers.image.licenses="GPL-3.0-only" \
       org.opencontainers.image.version="${QZHAN_VERSION}"
 # releases/<版本> 这一层目录名就是网站 /healthz 里报的版本号

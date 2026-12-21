@@ -13,6 +13,7 @@
 // it lives in job_state (core/job_state.ts, migration 0200 moved it).
 import type { Ctx } from "../space-sdk";
 import { settingRaw } from "./db";
+import { GPT_PLATFORMS } from "./gpt_platforms";
 import { isSelfHosted } from "./hosted";
 import { SELF_HOSTED_WORDS } from "./plan";
 import { shopIntroRefusal } from "./platform";
@@ -82,7 +83,7 @@ export const SITE_THEMES = ["blackgold", "starry", "jelly", "mono", "macaron"] a
 export const SHOP_TEMPLATES = ["", "lite-blue", "lite-orange", "lite-dark", "show-white", "show-black", "show-color", "show-night", "menu-paper", "menu-night"] as const;
 
 // GPT 自动代充 (main 2026-10-28, 0194). modules/gpt_auto.ts reads GPT_AUTO_SETTINGS, built from this list.
-export type GptSettingKind = "bool" | "usd" | "int" | "text" | "regions";
+export type GptSettingKind = "bool" | "usd" | "int" | "text" | "regions" | "platform";
 export const GPT_AUTO_DEFS: readonly { key: string; def: string; label: string; kind: GptSettingKind; min?: number; max?: number }[] = [
   { key: "gpt_auto_enabled", def: "0", label: "GPT 自动代充总开关", kind: "bool" },
   { key: "gpt_fee_buffer_usd", def: "1.00", label: "每单余量（美元）", kind: "usd" },
@@ -97,6 +98,7 @@ export const GPT_AUTO_DEFS: readonly { key: string; def: string; label: string; 
   { key: "gpt_region_allowlist", def: "", label: "地区白名单", kind: "regions" },
   { key: "gpt_region_min_success_pct", def: "90", label: "地区最低成功率 %", kind: "int", min: 0, max: 100 },
   { key: "gpt_daily_cap", def: "20", label: "每天最多卖几单", kind: "int", min: 0, max: 100000 },
+  { key: "gpt_default_platform", def: "", label: "默认代充平台", kind: "platform" }, // "" = GPT_DEFAULT_PLATFORM
 ];
 /** "" when the value is fine, else a plain reason (the rules main shipped in gpt_auto.ts checkGptSetting). */
 export function checkGptValue(d: { kind: GptSettingKind; min?: number; max?: number }, value: string): string {
@@ -105,6 +107,7 @@ export function checkGptValue(d: { kind: GptSettingKind; min?: number; max?: num
   if (d.kind === "usd") return /^\d{1,6}(\.\d{1,2})?$/.test(v) ? "" : INVALID("要填美元金额，最多两位小数");
   if (d.kind === "int") return /^\d+$/.test(v) && Number(v) >= (d.min ?? 0) && Number(v) <= (d.max ?? 1e9) ? "" : INVALID(`要填 ${d.min ?? 0} 到 ${d.max} 之间的整数`);
   if (d.kind === "regions") return v === "" || /^[A-Za-z]{2}(\s*,\s*[A-Za-z]{2})*$/.test(v) ? "" : INVALID("地区白名单填两位地区代码，用逗号隔开（如 PH,US），空着 = 用 OrbitCard 默认地区");
+  if (d.kind === "platform") return v === "" || GPT_PLATFORMS.some((p) => p.key === v) ? "" : INVALID("没有这个代充平台");
   return v.length <= 64 ? "" : INVALID("太长了");
 }
 function gptSettingDef(d: (typeof GPT_AUTO_DEFS)[number]): SettingDef {

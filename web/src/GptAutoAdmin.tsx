@@ -40,7 +40,7 @@ const KIND: Record<string, string> = { card_open: "开卡", card_fund: "划款�
 /** 每个平台都用的设置（第 3 步） */
 const COMMON_ROWS: [string, string, string][] = [
   ["gpt_daily_cap", "每天最多卖几单", "当天已付款单数到了，前台显示「今日已售完」；0 = 不限"],
-  ["gpt_max_inflight", "同时处理上限", "每个平台各算各的；OrbitCard 最多 5，其余排队"],
+  ["gpt_max_inflight", "同时处理上限", "每个平台各算各的，最多 5；满了的排队"],
 ];
 /** 只和 OrbitCard 有关的设置 */
 const ORBIT_ROWS: [string, string, string][] = [
@@ -134,10 +134,10 @@ export function GptAutoAdmin() {
 
       <div className={box}>
         <h2 className={h2} style={{ color: GOLD_HI }}>第 1 步 · 接代充平台</h2>
-        <p className="mt-1 text-[12px] text-white/55">选一个平台，贴上你在那个平台自己申请的钥匙，点「保存并测试连接」。可以接好几家，不同商品走不同平台。钥匙保存后只能换、不能看。</p>
+        <p className="mt-1 text-[12px] text-white/55">选一个平台，贴上你在那个平台自己申请的钥匙，点「保存并测试连接」。可以接好几家，不同商品走不同平台，随时能换、能断开。标着「默认」的那家，第 2 步给商品选平台时先帮你选上；接好别家以后，点它的「设为默认」就能改。钥匙保存后只能换、不能看。</p>
         {d.platforms.length === 0 ? <p className="mt-2 text-[12.5px] text-white/60">现在还没有可以接的代充平台，平台开放后会出现在这里。</p> : null}
         <div className="mt-2 space-y-2">
-          {d.platforms.map((p) => <PlatformCard key={p.key} p={p} busy={busy} run={run} />)}
+          {d.platforms.map((p) => <PlatformCard key={p.key} p={p} startOpen={p.isDefault && !d.platforms.some((x) => x.connected)} busy={busy} run={run} makeDefault={() => void saveSetting("gpt_default_platform", p.key, `默认平台已改成 ${p.name}，已经选好平台的商品不变`)} />)}
         </div>
       </div>
 
@@ -166,7 +166,7 @@ export function GptAutoAdmin() {
               <button type="button" disabled={busy !== ""} onClick={() => void run(`resume:${x.platform}`, () => api.adminGptAutoResume({ note: "", platform: x.platform }), `${x.name} 已恢复，排队的单会按先来先办继续`)} className={`${goldBtn} mt-2`} style={gold}>恢复 {x.name}</button>
             </div>
           ))}
-          {d.pauses.length ? <p className="mt-1 text-[11.5px] text-white/50">每个平台单独暂停，不影响别的平台。余额不够、平台停接单会自动恢复；钥匙出错和连续被拒要你处理好后点「恢复」（要动态码）。</p> : null}
+          {d.pauses.length ? <p className="mt-1 text-[11.5px] text-white/50">每个平台单独暂停，不影响别的平台。余额不够、没有能用的卡、平台停接单会自动恢复；钥匙出错和连续没办成要你处理好后点「恢复」（要动态码）。</p> : null}
           <p className="mt-2 text-[12px] text-white/70">前台 GPT 商品：{d.saleNotice ? `有的显示「${d.saleNotice}」` : "正常售卖"} · 今天已付款 {d.today.paid} 单 / 上限 {d.today.cap || "不限"}</p>
         </div>
         {settingRows(COMMON_ROWS)}
@@ -345,10 +345,10 @@ function SignupBox({ p }: { p: Platform }) {
   );
 }
 
-/** 第 1 步的一个平台：怎么拿钥匙、贴钥匙（只能写）、保存并测试连接、测试连接、断开。 */
-function PlatformCard({ p, busy, run }: { p: Platform; busy: string; run: Run }) {
+/** 第 1 步的一个平台：怎么拿钥匙、贴钥匙（只能写）、保存并测试连接、测试连接、设为默认、断开。一家都没接时，默认那家的步骤直接展开。 */
+function PlatformCard({ p, startOpen, busy, run, makeDefault }: { p: Platform; startOpen: boolean; busy: string; run: Run; makeDefault: () => void }) {
   const c = p.connected;
-  const [open, setOpen] = useState(!c && p.listed);
+  const [open, setOpen] = useState(startOpen && p.listed);
   const [key, setKey] = useState("");
   const [secret, setSecret] = useState("");
   const chip = !c ? { text: "没接", cls: "bg-white/10 text-white/60" } : c.testOk ? { text: "已接好", cls: "bg-emerald-500/15 text-emerald-200" } : { text: "已保存，测试没通过", cls: "bg-amber-500/15 text-amber-200" };
@@ -363,6 +363,8 @@ function PlatformCard({ p, busy, run }: { p: Platform; busy: string; run: Run })
     <div className="rounded-[14px] bg-black/30 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-[14px] font-black text-white">{p.name}</p>
+        {p.isDefault ? <span className="rounded-full border border-white/30 px-2 py-0.5 text-[11px] font-bold text-white/85">默认</span> : null}
+        {p.tags.map((x) => <span key={x} className="rounded-full px-2 py-0.5 text-[11px] font-black text-black" style={gold}>{x}</span>)}
         <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${chip.cls}`}>{chip.text}</span>
         <span className="text-[11px] text-white/45">{p.kind === "own_cards" ? "用你账户的余额开卡付款" : "从你账户的余额扣款"}</span>
       </div>
@@ -372,6 +374,7 @@ function PlatformCard({ p, busy, run }: { p: Platform; busy: string; run: Run })
       <div className="mt-2 flex flex-wrap gap-1.5">
         {p.listed ? <button type="button" disabled={busy !== ""} onClick={() => setOpen(!open)} className={lineBtn}>{open ? "收起" : c ? "换钥匙" : "接这个平台"}</button> : null}
         {c ? <button type="button" disabled={busy !== ""} onClick={() => void run(`test:${p.key}`, async () => { const r = await api.adminGptAutoTest({ platform: p.key }); return { ok: r.ok, reason: r.reason }; }, `${p.name} 测试连接通过`)} className={lineBtn}>测试连接</button> : null}
+        {c && p.listed && !p.isDefault ? <button type="button" disabled={busy !== ""} onClick={makeDefault} className={lineBtn}>设为默认</button> : null}
         {c ? <button type="button" disabled={busy !== ""} onClick={async () => { if (await confirmBox(`断开 ${p.name}？钥匙会从店里删掉，自动代充不再用这个平台。还在用它的商品要先在第 2 步改掉；还没办完的单要先办完。`)) void run(`disconnect:${p.key}`, () => api.adminGptAutoDisconnect({ platform: p.key }), `${p.name} 已断开，钥匙已删除`); }} className="rounded-full border border-red-300/40 px-3 py-1.5 text-[12px] font-bold text-red-200 disabled:opacity-40">断开</button> : null}
       </div>
       {open && p.listed ? (
@@ -413,9 +416,11 @@ function ProductBindings({ products, bound, platforms, all, busy, run }: { produ
     }, platform ? `「${s.name}」以后付款后用 ${nameOf(platform)} 自动开通` : `「${s.name}」已改成人工办理`);
   };
   const free = products.filter((p) => !p.platform);
+  // a product without a platform starts on the default one, or on the one that is connected when the default isn't
+  const first = (platforms.find((p) => p.isDefault) ?? platforms[0])?.key ?? "";
   const picked = free.find((p) => p.specId === pick);
   const row = (s: Product) => {
-    const cur = edit[s.specId] ?? { platform: s.platform, planCode: s.planCode };
+    const cur = edit[s.specId] ?? { platform: s.platform || first, planCode: s.planCode };
     const plans = plansOf(cur.platform);
     const changed = cur.platform !== s.platform || cur.planCode !== s.planCode;
     return (

@@ -22,6 +22,7 @@
 // 代充平台: the shared part here (switch, breakers, 上架, the pause of each
 // platform, the session, the queue, the customer's page) runs every order; the platform's own part is a GptEngine (GPT_ENGINES at the
 // bottom, one per core/gpt_platforms.ts row). OrbitCard is the first: its card pool, measured regions and reconciliation are its own.
+// ZovoCard is in its own file, gpt_zovocard.ts.
 // Owners connect a platform on the GPT page (adminGptAutoConnect, a key they paste, write-only), test it, and pick a plan per product
 // (adminGptAutoBindSpec); a hosted shop's calls leave through the 中转.
 import { and, asc, desc, eq, gte, inArray, or, sql } from "drizzle-orm";
@@ -32,7 +33,7 @@ import {
 import { stepUp } from "../auth";
 import { emit as emitAlert } from "../core/alerts";
 import { deliveryGate } from "../core/delivery_gate";
-import { GPT_PLATFORMS, gptInstanceKey, gptPlatformDef } from "../core/gpt_platforms";
+import { GPT_DEFAULT_PLATFORM, GPT_PLATFORMS, gptInstanceKey, gptPlatformDef } from "../core/gpt_platforms";
 import { isHostedShop } from "../core/hosted";
 import { currentPlan } from "../core/plan";
 import { stateGet as runtimeStateGet } from "../core/job_state";
@@ -43,6 +44,7 @@ import type { StepResult } from "../plugins/types";
 import { classifyOrbit, microsToUsd, orbit, type OrbitPostResult } from "../providers/orbitcard";
 import * as schema from "../schema";
 import { defineAction, z, type Ctx } from "../space-sdk";
+import { zovoEngine } from "./gpt_zovocard";
 
 const now = () => Date.now();
 const MIN = 60_000;
@@ -98,15 +100,21 @@ async function stateSet(ctx: Ctx, key: string, value: unknown): Promise<void> {
 
 // Each platform has its own line: OrbitCard short of money doesn't stop a product sold through another platform. OrbitCard keeps
 // the key it always had (a pause from before this release stays).
-export type PauseReason = "merchant_balance" | "auth" | "orbit_paused" | "declines";
+export type PauseReason = "merchant_balance" | "auth" | "orbit_paused" | "declines" | "no_card";
+/** A platform's own words for a pause (GptEngine.pauseWords): what stopped it, what the owner does, and how often the same alert may go out. */
+export type PauseWords = { label: string; todo: string; everyMin?: number };
 type Pause = { reason: PauseReason; since: number; detail: string };
 const pauseKey = (type: string) => (type === "orbitcard" ? "gpt_auto_paused" : `gpt_auto_paused:${type}`);
 export const platformName = (type: string) => gptPlatformDef(type)?.name ?? type;
+const pauseWords = (type: string, reason: PauseReason): PauseWords | undefined => GPT_ENGINES[type]?.pauseWords?.[reason];
 export function pauseLabel(type: string, reason: PauseReason): string {
+  const own = pauseWords(type, reason);
+  if (own) return own.label;
   const n = platformName(type);
   return reason === "merchant_balance" ? `${n} 账户余额不够`
     : reason === "auth" ? `${n} 认证失败（检查钥匙和权限；钥匙不要设 IP 白名单）`
     : reason === "orbit_paused" ? `${n} 暂停接单`
+    : reason === "no_card" ? `${n} 账户里没有能用的卡`
     : "1 小时内 3 张不同的卡被拒";
 }
 export async function gptPause(ctx: Ctx, type = "orbitcard"): Promise<Pause | null> {
@@ -119,20 +127,25 @@ async function pauseLine(ctx: Ctx, type: string, reason: PauseReason, detail: st
   const n = platformName(type);
   await stateSet(ctx, pauseKey(type), { reason, since: now(), detail });
   await audit(ctx, "system", "gpt_auto.paused", "gpt_auto", { platform: type, reason, detail }, { operatorType: "system" });
-  const tail = reason === "merchant_balance" ? `已付款的单在排队，${n} 余额补足后自动继续并恢复售卖。前台用 ${n} 的 GPT 商品显示「暂时补货中」。`
+  const own = pauseWords(type, reason);
+  const tail = own ? own.todo
+    : reason === "merchant_balance" ? `已付款的单在排队，${n} 余额补足后自动继续并恢复售卖。前台用 ${n} 的 GPT 商品显示「暂时补货中」。`
     : reason === "declines" ? `不再开新卡。请到 ${n} 后台看是什么问题，处理好后在后台「GPT 自动代充」点「恢复」。`
     : reason === "auth" ? `这不是卡的问题。请到 ${n} 检查钥匙是否有效、权限够不够、有没有设 IP 白名单（要留空），处理好后在后台「GPT 自动代充」点「恢复」。`
     : `${n} 恢复接单后自动继续。`;
-  await gptAlert(ctx, "urgent", `paused_${reason}`, `GPT 自动代充已暂停：${pauseLabel(type, reason)}`, `${detail}\n${tail}`);
+  await gptAlert(ctx, "urgent", lineKind(type, `paused_${reason}`), `GPT 自动代充已暂停：${pauseLabel(type, reason)}`, `${detail}\n${tail}`, own?.everyMin);
 }
 async function resumeLine(ctx: Ctx, type: string, by: string, note: string): Promise<boolean> {
   const cur = await gptPause(ctx, type);
   if (!cur) return false;
   await stateSet(ctx, pauseKey(type), {});
   await audit(ctx, by === "system" ? "system" : "owner", "gpt_auto.resumed", "gpt_auto", { platform: type, was: cur.reason, by, note }, { operatorType: by === "system" ? "system" : "owner" });
-  await gptAlert(ctx, "normal", "resumed", "GPT 自动代充已恢复", `${platformName(type)} 之前暂停的原因：${pauseLabel(type, cur.reason)}。${note}`);
+  await gptAlert(ctx, "normal", lineKind(type, "resumed"), "GPT 自动代充已恢复", `${platformName(type)} 之前暂停的原因：${pauseLabel(type, cur.reason)}。${note}`);
   return true;
 }
+
+/** The alert kind of one platform's line: each has its own throttle, so one platform's alert never holds back another's. OrbitCard keeps the kind it always had. */
+const lineKind = (type: string, kind: string) => (type === "orbitcard" ? kind : `${kind}_${type}`);
 
 /** One GPT alert through alerts.emit (kind gpt_<kind>, see ALERT_EVENTS "gpt_*"): Telegram + email, same throttle as before. */
 async function gptAlert(ctx: Ctx, level: "urgent" | "important" | "normal", kind: string, title: string, body: string, everyMin?: number): Promise<void> {
@@ -178,6 +191,12 @@ export async function gptAutoSpecIds(ctx: Ctx): Promise<Set<number>> {
 export function gptPlatformListed(ctx: Ctx, type: string): boolean {
   if (!isHostedShop()) return true;
   return (currentPlan(ctx).state?.gptPlatforms ?? []).includes(type);
+}
+/** The platform the page offers first: the owner's choice, else ours. Nothing is moved by it: a product stays with the platform it was given. */
+async function defaultPlatform(ctx: Ctx): Promise<string> {
+  const listed = GPT_PLATFORMS.map((p) => p.key).filter((k) => isGptEngineType(k) && gptPlatformListed(ctx, k));
+  const own = await setting(ctx, "gpt_default_platform");
+  return [own, GPT_DEFAULT_PLATFORM].find((k) => listed.includes(k)) ?? listed[0] ?? "";
 }
 const bjDayStart = (t: number) => Math.floor((t + 8 * HOUR) / (24 * HOUR)) * 24 * HOUR - 8 * HOUR;
 const bjDate = (t: number) => new Date(t + 8 * HOUR).toISOString().slice(0, 10);
@@ -432,7 +451,11 @@ async function patchRow(ctx: Ctx, orderId: string, patch: Partial<Row>): Promise
   await db.update(schema.gptAutoOrders).set({ ...patch, updatedAt: now() }).where(eq(schema.gptAutoOrders.orderId, orderId));
 }
 const tried = (r: Row): number[] => { try { return (JSON.parse(r.cardsTried || "[]") as number[]).filter((n) => Number.isFinite(n)); } catch { return []; } };
-type Note = { fund?: { key: string; amount: string; cardId: number }; account?: string; fail?: { code: string; message: string; at: number } };
+type Note = {
+  fund?: { key: string; amount: string; cardId: number }; account?: string; fail?: { code: string; message: string; at: number };
+  /** ZovoCard: the card the order is paid with (OrbitCard's is in the row, cardId), and a mark of the key it was sent with */
+  card?: { id: number; last4: string }; key?: string;
+};
 const noteOf = (r: Row): Note => { try { return JSON.parse(r.note || "{}"); } catch { return {}; } };
 /** a@b.com → a***@b.com (2026-10-30: the owner sees which ChatGPT account an order is for, never the full address) */
 export function maskEmail(raw: unknown): string {
@@ -710,6 +733,9 @@ async function manualRefund(ctx: Ctx, order: Order, row: Row, why: string): Prom
 
 // ------------------------------------------------------------------ query (result)
 
+/** What the customer reads when it is done, whichever platform did it. */
+const GPT_DELIVERED = "已为你的 ChatGPT 账号开通会员。请在所有设备上退出 ChatGPT 再重新登录，新的会员状态才会生效。";
+
 /** Ask the order's platform about it (GPT_ENGINES). Never creates anything; asked also after the platform was taken down. */
 export async function gptAutoQuery(ctx: Ctx, step: Step, order: Order, inst: Instance, spec: typeof schema.specs.$inferSelect | undefined): Promise<StepResult | null> {
   const engine = GPT_ENGINES[inst.type];
@@ -758,7 +784,7 @@ async function orbitQuery(ctx: Ctx, step: Step, order: Order, inst: Instance, sp
     }
     return {
       outcome: "success", externalId: taskNo, data: { status: x.status },
-      credential: "已为你的 ChatGPT 账号开通会员。请在所有设备上退出 ChatGPT 再重新登录，新的会员状态才会生效。",
+      credential: GPT_DELIVERED,
     };
   }
   if (x.succeeded === false) {
@@ -862,7 +888,7 @@ async function runQueued(ctx: Ctx): Promise<number> {
     ran++;
     const after = await rowOf(ctx, r.orderId);
     if (after?.state === "queued" && /熔断/.test(after.queueReason)) break; // the whole site is stopped
-    if (after?.state === "queued" && /已满|暂停|余额|卡都在用/.test(after.queueReason)) stopped.add(type); // this line is full or stopped: keep its order
+    if (after?.state === "queued" && /已满|暂停|余额|卡都在用|连不上/.test(after.queueReason)) stopped.add(type); // this line is full, stopped or can't be reached: keep its order
     void res;
   }
   return ran;
@@ -1117,8 +1143,8 @@ const poolOut = z.object({ id: z.number(), last4: z.string(), status: z.string()
 const regionOut = z.object({ planType: z.string(), region: z.string(), inAllowlist: z.boolean(), medianUsd: z.string(), successPct: z.number().nullable(), recent: z.number() });
 const orderRowOut = z.object({ orderId: z.string(), specName: z.string(), state: z.string(), queueReason: z.string(), attempt: z.number(), region: z.string(), cardLast4: z.string(), since: z.number(), account: z.string().default(""), upstreamReason: z.string().default(""), lastError: z.string().default(""), hasSession: z.boolean().default(false) });
 const platformOut = z.object({
-  key: z.string(), name: z.string(), desc: z.string(), kind: z.string(), keyLabel: z.string(), secretLabel: z.string(), howTo: z.array(z.string()), site: z.string(), signup: z.string(), inviteCode: z.string(),
-  listed: z.boolean(),
+  key: z.string(), name: z.string(), tags: z.array(z.string()), desc: z.string(), kind: z.string(), keyLabel: z.string(), secretLabel: z.string(), howTo: z.array(z.string()), site: z.string(), signup: z.string(), inviteCode: z.string(),
+  listed: z.boolean(), isDefault: z.boolean(),
   connected: z.object({ instanceKey: z.string(), enabled: z.boolean(), keySet: z.boolean(), secretSet: z.boolean(), testOk: z.boolean(), testAt: z.number().nullable(), testNote: z.string(), balanceUsd: z.string(), plans: z.array(z.object({ code: z.string(), name: z.string() })) }).nullable(),
 });
 const productOut = z.object({ specId: z.number(), name: z.string(), priceYuan: z.number(), sellable: z.boolean(), platform: z.string(), planCode: z.string(), mode: z.string() });
@@ -1192,7 +1218,7 @@ export const GptAutoActions = {
         balance: bal ? { availableUsd: microsToUsd(bal.availableMicros), at: bal.at } : null,
         pool: [...pool.filter((x) => x.status !== "retired"), ...pool.filter((x) => x.status === "retired").sort((a, b) => (b.retiredAt ?? 0) - (a.retiredAt ?? 0)).slice(0, 200)].map((x) => ({ id: x.id, last4: x.last4 || (x.status === "opening" ? "开卡中" : "????"), status: x.status, balanceUsd: x.balanceMicros != null && x.status !== "opening" ? microsToUsd(x.balanceMicros) : "", consecutiveDeclines: x.consecutiveDeclines, declineCount: x.declineCount, successCount: x.successCount, lastUsedAt: x.lastUsedAt, retiredReason: x.retiredReason, openFeeUsd: microsToUsd(x.openFeeMicros), refundedUsd: microsToUsd(x.refundedMicros) })),
         regions,
-        orders: open.map((o) => ({ orderId: o.orderId, specName: orderNames.get(o.orderId) ?? "", state: o.state, queueReason: o.queueReason, attempt: o.attempt, region: o.regionSet ? o.region : (o.idemKey ? "默认" : ""), cardLast4: l4(o.cardId), since: o.queuedAt ?? o.submittedAt ?? o.createdAt, account: noteOf(o).account ?? "", upstreamReason: [noteOf(o).fail?.code, noteOf(o).fail?.message].filter(Boolean).join(" "), lastError: stepErr.get(o.stepId) ?? "", hasSession: sessionLeft.has(o.orderId) })),
+        orders: open.map((o) => ({ orderId: o.orderId, specName: orderNames.get(o.orderId) ?? "", state: o.state, queueReason: o.queueReason, attempt: o.attempt, region: o.regionSet ? o.region : (o.idemKey ? "默认" : ""), cardLast4: l4(o.cardId) || (noteOf(o).card?.last4 ?? ""), since: o.queuedAt ?? o.submittedAt ?? o.createdAt, account: noteOf(o).account ?? "", upstreamReason: [noteOf(o).fail?.code, noteOf(o).fail?.message].filter(Boolean).join(" "), lastError: stepErr.get(o.stepId) ?? "", hasSession: sessionLeft.has(o.orderId) })),
         specs: specs.map((s) => ({ specId: s.id, name: s.name, planType: s.upstreamCode, expectUsd: s.gptExpectUsd ?? "", maxUsd: s.gptMaxUsd ?? "", defaultExpectUsd: DEFAULT_LIMITS[s.upstreamCode] ? String(DEFAULT_LIMITS[s.upstreamCode]!.expect) : "", defaultMaxUsd: DEFAULT_LIMITS[s.upstreamCode] ? String(DEFAULT_LIMITS[s.upstreamCode]!.max) : "" })),
         today: { paid: await paidToday(ctx, specIds), cap: Math.floor(await settingNum(ctx, "gpt_daily_cap")) },
         recon: recon && recon.at ? recon : null,
@@ -1252,7 +1278,7 @@ export const GptAutoActions = {
       const row = await rowOf(ctx, args.orderId);
       if (!row) return { ok: false, reason: "not_found: 这一单不是 GPT 自动代充单" };
       const cancellable = ["queued", "failed", "manual", "session", "new"];
-      if (!cancellable.includes(row.state)) return { ok: false, reason: `not_cancellable: 现在是「${row.state}」，上游可能已受理，不能取消；等结果或先去 OrbitCard 查原单` };
+      if (!cancellable.includes(row.state)) return { ok: false, reason: `not_cancellable: 现在是「${row.state}」，上游可能已受理，不能取消；等结果，或先去 ${platformName((await rowTypes(ctx, [row])).get(row.orderId) ?? "") || "代充平台"} 查原单` };
       const claim = await db.update(schema.gptAutoOrders).set({ state: "cancelled", queueReason: "店主取消", updatedAt: now() })
         .where(and(eq(schema.gptAutoOrders.orderId, row.orderId), inArray(schema.gptAutoOrders.state, cancellable))).run();
       if (Number((claim as { changes?: number }).changes ?? 0) !== 1) return { ok: false, reason: "changed: 这一单刚刚有变化，刷新后再试" };
@@ -1467,7 +1493,7 @@ export const GptAutoActions = {
       const typedKey = args.key.trim(), typedSecret = args.secret.trim();
       const apiKey = typedKey || configSecret(prevCfg, "api_key");
       const secret = typedSecret || configSecret(prevCfg, "api_secret");
-      if (!apiKey || (def.secretLabel && !secret)) return { ok: false, reason: `missing: 请把 ${def.keyLabel}${def.secretLabel ? ` 和 ${def.secretLabel}` : ""} 都贴上`, instanceKey: "", test: null };
+      if (!apiKey || (def.secretLabel && !secret)) return { ok: false, reason: `missing: 请把 ${def.keyLabel}${def.secretLabel ? ` 和 ${def.secretLabel} 都` : ""}贴上`, instanceKey: "", test: null };
       const cfg: Record<string, unknown> = redactConfig(prevCfg);
       if (typedKey || typedSecret) delete cfg.gpt_test; // new keys: the last test was about the old ones
       cfg.api_key_enc = sealSecret(apiKey);
@@ -1621,6 +1647,8 @@ export interface GptEngine {
   execute(ctx: Ctx, run: GptRun): Promise<StepResult>;
   query(ctx: Ctx, step: Step, order: Order, inst: Instance, spec: typeof schema.specs.$inferSelect | undefined): Promise<StepResult | null>;
   captcha(ctx: Ctx, row: Row, inst: Instance): Promise<Captcha>;
+  /** its own words for a pause, where the general ones (pauseLabel, pauseLine) aren't right for it */
+  pauseWords?: Partial<Record<PauseReason, PauseWords>>;
   /** every 5 minutes while its line is paused: lift a pause that is over (true = lifted) */
   resume?(ctx: Ctx, inst: Instance, pause: Pause): Promise<boolean>;
   /** every 5 minutes when not paused (e.g. a low-balance reminder) */
@@ -1650,6 +1678,13 @@ async function orbitCheck(ctx: Ctx, inst: Instance): Promise<GptCheck> {
   return { ok: true, note: `连上了：可用余额 $${microsToUsd(bal.availableMicros)}，能开通 ${plans.map((p) => p.name).join("、")}`, balanceUsd: microsToUsd(bal.availableMicros), plans };
 }
 
+/** The shared part that a platform in its own file works with; handed to it, so that file never imports this one back. */
+const tools = {
+  credsOf, rowOf, patchRow, mergeNote, noteOf, nextAttempt, queue, finish, pauseLine, resumeLine, gptAlert, inflightOn, settingNum, stateGet, stateSet, maskEmail,
+  audit, upsertAnomaly, sendGptMail, delivered: GPT_DELIVERED,
+};
+export type GptTools = typeof tools;
+
 export const GPT_ENGINES: Record<string, GptEngine> = {
   orbitcard: {
     isPlanCode: isGptPlanCode,
@@ -1661,6 +1696,7 @@ export const GPT_ENGINES: Record<string, GptEngine> = {
     watch: orbitWatch,
     hourly: orbitCardHealth,
   },
+  zovocard: zovoEngine(tools),
 };
 
 // ------------------------------------------------------------------ helpers of the GPT page's 代充平台 part
@@ -1696,7 +1732,8 @@ async function testPlatform(ctx: Ctx, key: string): Promise<SavedTest> {
 async function platformsOut(ctx: Ctx) {
   const db = ctx.db<typeof schema>() as DB;
   const out = [];
-  for (const def of GPT_PLATFORMS) {
+  const first = await defaultPlatform(ctx);
+  for (const def of [...GPT_PLATFORMS].sort((a, b) => Number(b.key === first) - Number(a.key === first))) {
     if (!isGptEngineType(def.key)) continue;
     const listed = gptPlatformListed(ctx, def.key);
     const inst = await platformRow(ctx, def.key);
@@ -1705,7 +1742,7 @@ async function platformsOut(ctx: Ctx) {
     const cfg = inst ? parseJson(inst.configJson) : {};
     const t = inst ? testOf(inst) : null;
     out.push({
-      key: def.key, name: def.name, desc: def.desc, kind: def.kind, keyLabel: def.keyLabel, secretLabel: def.secretLabel, howTo: [...def.howTo], site: def.site, signup: def.signup, inviteCode: def.inviteCode, listed,
+      key: def.key, name: def.name, tags: [...def.tags], desc: def.desc, kind: def.kind, keyLabel: def.keyLabel, secretLabel: def.secretLabel, howTo: [...def.howTo], site: def.site, signup: def.signup, inviteCode: def.inviteCode, listed, isDefault: def.key === first,
       connected: connected && inst ? { instanceKey: inst.key, enabled: inst.enabled === 1, keySet: !!configSecret(cfg, "api_key"), secretSet: !!configSecret(cfg, "api_secret"), testOk: !!t?.ok, testAt: t?.at ?? null, testNote: t?.note ?? "", balanceUsd: t?.balanceUsd ?? "", plans: t?.plans ?? [] } : null,
     });
   }

@@ -13,6 +13,7 @@ import { manualFulfillment, mockFulfillment } from "./adapters/basic";
 import { orbitcardCards, orbitcardFulfillment } from "./adapters/orbitcard";
 import { alipayWapPayment, xunhuPayment, zpayPayment, bbpayPayment } from "./adapters/payments";
 import { keepsIdempotencyKey, prodsellerFulfillment, prodsellerSupply } from "./adapters/prodseller";
+import { zovocardFulfillment } from "./adapters/zovocard";
 import { stripeShopPayment } from "./adapters/stripe_shop"; // 2026-11-27: the shop owner's own Stripe account
 import { qzhanShopFulfillment } from "./adapters/qzhan_shop"; // 店主之间批发
 import type { CardAdapter, FulfillmentAdapter, InstanceInfo, PaymentAdapter, SupplyAdapter } from "./types";
@@ -20,6 +21,7 @@ import type { CardAdapter, FulfillmentAdapter, InstanceInfo, PaymentAdapter, Sup
 export const FULFILLMENT_ADAPTERS: Record<string, FulfillmentAdapter> = {
   manual: manualFulfillment,
   orbitcard: orbitcardFulfillment,
+  zovocard: zovocardFulfillment,
   prodseller: prodsellerFulfillment,
   qzhan_shop: qzhanShopFulfillment,
 };

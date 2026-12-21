@@ -12,7 +12,7 @@ import { isHostedShop, isSelfHosted } from "./hosted";
 import { currentPlan, onPlanApplied } from "./plan";
 import { upstreamFormatProblem, upstreamHostOf } from "./upstream_format";
 
-export const PLATFORM_UPSTREAM_HOSTS = ["orbitcard.cc", "bbpay.uk", "zpayz.cn", "xunhupay.com", "openapi.alipay.com", "alipaydev.com", "prodseller.com"];
+export const PLATFORM_UPSTREAM_HOSTS = ["orbitcard.cc", "zovocard.com", "bbpay.uk", "zpayz.cn", "xunhupay.com", "openapi.alipay.com", "alipaydev.com", "prodseller.com"];
 export const UPSTREAM_REFUSED = "upstream_not_allowed: 托管店只能接平台支持的上游，这个地址不能用；要接新的上游请联系平台";
 export const UPSTREAM_PENDING = "upstream_pending: 这个地址还在等平台审核，通过后会发邮件告诉你";
 export const UPSTREAM_DENIED = "upstream_denied: 平台没有通过这个地址。如果是网址填错了，改成对方的接口地址再保存，会重新交给平台审核";

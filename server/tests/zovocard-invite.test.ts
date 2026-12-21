@@ -9,11 +9,12 @@ import { GPT_DEFAULT_PLATFORM, GPT_PLATFORMS, ZOVOCARD_INVITE_CODE, ZOVOCARD_SIG
 
 const INVITE = "https://zovocard.com/register?invite=RSR37VBR";
 
-test("the platform row carries the invite link, the code and 「支持小额充值」", () => {
+test("the platform row carries the invite link, the code, 「支持小额充值」 and that no real order has proved it yet", () => {
   expect(ZOVOCARD_INVITE_CODE).toBe("RSR37VBR");
   expect(ZOVOCARD_SIGNUP_URL).toBe(INVITE);
   const p = gptPlatformDef("zovocard")!;
-  expect(p).toMatchObject({ signup: INVITE, inviteCode: "RSR37VBR", site: "https://zovocard.com", tags: ["支持小额充值"], secretLabel: "" });
+  expect(p).toMatchObject({ signup: INVITE, inviteCode: "RSR37VBR", site: "https://zovocard.com", tags: ["支持小额充值"], unproven: "新接入，未经真单验证", secretLabel: "" });
+  expect(gptPlatformDef("orbitcard")!.unproven).toBe("");
   expect(p.howTo[0]).toContain("邀请码 RSR37VBR");
   expect(p.howTo.join("\n")).toContain("单笔最低 10 USDT");
   // what a new account still has to do before the test connection can pass
@@ -26,9 +27,10 @@ test("README and the owner guide name it; whoever is given an invite code also r
   const read = (p: string) => readFileSync(join(import.meta.dir, "../..", p), "utf8");
   expect(read("README.md")).toContain("默认接 ZovoCard（支持小额充值），也能接 OrbitCard，随时能切换、断开");
   const guide = read("docs/owner-guide.md");
-  for (const w of ["**ZovoCard**（默认，支持小额充值）", "`RSR37VBR`", "`JZSCL6U8UE`", "本项目作者的邀请码", "会给作者一点返利", "用别人的邀请码、用已经有的账户也一样能接"]) expect([w, guide.includes(w)]).toEqual([w, true]);
+  for (const w of ["**ZovoCard**（默认，支持小额充值）", "`RSR37VBR`", "`JZSCL6U8UE`", "本项目作者的邀请码", "会给作者一点返利", "用别人的邀请码、用已经有的账户也一样能接", "「新接入，未经真单验证」"]) expect([w, guide.includes(w)]).toEqual([w, true]);
   const page = read("web/src/GptAutoAdmin.tsx");
   for (const w of ["这是本项目作者的邀请码", "会给作者一点返利", "点它的「设为默认」就能改"]) expect([w, page.includes(w)]).toEqual([w, true]);
+  expect(page).toMatch(/默认<\/span> : null\}\s*\{p\.unproven \? <span[^>]*>\{p\.unproven\}<\/span> : null\}/); // right beside 「默认」
 });
 
 describe("the GPT page of a self-hosted shop", () => {
@@ -46,8 +48,8 @@ describe("the GPT page of a self-hosted shop", () => {
     const o = await call("adminGptAutoOverview");
     expect(o.ok).toBe(true);
     expect(o.platforms.map((p: any) => [p.key, p.isDefault, p.connected])).toEqual([["zovocard", true, null], ["orbitcard", false, null]]);
-    expect(o.platforms[0]).toMatchObject({ signup: INVITE, inviteCode: "RSR37VBR", tags: ["支持小额充值"] });
-    expect(o.platforms[1].tags).toEqual([]);
+    expect(o.platforms[0]).toMatchObject({ signup: INVITE, inviteCode: "RSR37VBR", tags: ["支持小额充值"], unproven: "新接入，未经真单验证" });
+    expect(o.platforms[1]).toMatchObject({ tags: [], unproven: "" });
     expect(o.settings).toMatchObject({ gpt_auto_enabled: "0", gpt_default_platform: "" });
     expect(o.products.filter((p: any) => p.platform)).toEqual([]);
   });

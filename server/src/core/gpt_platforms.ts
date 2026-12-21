@@ -15,6 +15,8 @@ export type GptPlatformDef = {
   kind: "own_cards" | "balance";
   /** short labels beside the name, for what an owner compares platforms by; only what the platform itself says today ([] = none) */
   tags: string[];
+  /** said beside the name while nobody has reported a real order that went through; "" once someone has */
+  unproven: string;
   /** one line for the owner and the 总控台 */
   desc: string;
   /** what the owner pastes (the second may be "" for a platform with one key) */
@@ -51,6 +53,7 @@ export const GPT_PLATFORMS: readonly GptPlatformDef[] = [
     baseUrl: "https://zovocard.com/openapi/v1",
     kind: "balance",
     tags: ["支持小额充值"], // its 充值 page: 10 USDT / USDC at least (2026-12)
+    unproven: "新接入，未经真单验证", // written from its API doc, tested against a stand-in only
     desc: "从你在 ZovoCard 的账户余额扣款，用你名下的 ZovoCard 卡付款开通。充值可以从小额开始，单笔最低 10 USDT",
     keyLabel: "App Secret（sk_ 开头）",
     secretLabel: "",
@@ -73,6 +76,7 @@ export const GPT_PLATFORMS: readonly GptPlatformDef[] = [
     baseUrl: "https://orbitcard.cc",
     kind: "own_cards",
     tags: [],
+    unproven: "",
     desc: "用你在 OrbitCard 上的虚拟卡付款开通。你要先往 OrbitCard 商户账户里充钱，系统自动开卡、按每单差多少给卡补钱",
     keyLabel: "API Key",
     secretLabel: "Secret",

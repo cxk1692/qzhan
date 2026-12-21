@@ -364,6 +364,7 @@ function PlatformCard({ p, startOpen, busy, run, makeDefault }: { p: Platform; s
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-[14px] font-black text-white">{p.name}</p>
         {p.isDefault ? <span className="rounded-full border border-white/30 px-2 py-0.5 text-[11px] font-bold text-white/85">默认</span> : null}
+        {p.unproven ? <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-200">{p.unproven}</span> : null}
         {p.tags.map((x) => <span key={x} className="rounded-full px-2 py-0.5 text-[11px] font-black text-black" style={gold}>{x}</span>)}
         <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${chip.cls}`}>{chip.text}</span>
         <span className="text-[11px] text-white/45">{p.kind === "own_cards" ? "用你账户的余额开卡付款" : "从你账户的余额扣款"}</span>

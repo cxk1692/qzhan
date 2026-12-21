@@ -1143,7 +1143,7 @@ const poolOut = z.object({ id: z.number(), last4: z.string(), status: z.string()
 const regionOut = z.object({ planType: z.string(), region: z.string(), inAllowlist: z.boolean(), medianUsd: z.string(), successPct: z.number().nullable(), recent: z.number() });
 const orderRowOut = z.object({ orderId: z.string(), specName: z.string(), state: z.string(), queueReason: z.string(), attempt: z.number(), region: z.string(), cardLast4: z.string(), since: z.number(), account: z.string().default(""), upstreamReason: z.string().default(""), lastError: z.string().default(""), hasSession: z.boolean().default(false) });
 const platformOut = z.object({
-  key: z.string(), name: z.string(), tags: z.array(z.string()), desc: z.string(), kind: z.string(), keyLabel: z.string(), secretLabel: z.string(), howTo: z.array(z.string()), site: z.string(), signup: z.string(), inviteCode: z.string(),
+  key: z.string(), name: z.string(), tags: z.array(z.string()), unproven: z.string(), desc: z.string(), kind: z.string(), keyLabel: z.string(), secretLabel: z.string(), howTo: z.array(z.string()), site: z.string(), signup: z.string(), inviteCode: z.string(),
   listed: z.boolean(), isDefault: z.boolean(),
   connected: z.object({ instanceKey: z.string(), enabled: z.boolean(), keySet: z.boolean(), secretSet: z.boolean(), testOk: z.boolean(), testAt: z.number().nullable(), testNote: z.string(), balanceUsd: z.string(), plans: z.array(z.object({ code: z.string(), name: z.string() })) }).nullable(),
 });
@@ -1742,7 +1742,7 @@ async function platformsOut(ctx: Ctx) {
     const cfg = inst ? parseJson(inst.configJson) : {};
     const t = inst ? testOf(inst) : null;
     out.push({
-      key: def.key, name: def.name, tags: [...def.tags], desc: def.desc, kind: def.kind, keyLabel: def.keyLabel, secretLabel: def.secretLabel, howTo: [...def.howTo], site: def.site, signup: def.signup, inviteCode: def.inviteCode, listed, isDefault: def.key === first,
+      key: def.key, name: def.name, tags: [...def.tags], unproven: def.unproven, desc: def.desc, kind: def.kind, keyLabel: def.keyLabel, secretLabel: def.secretLabel, howTo: [...def.howTo], site: def.site, signup: def.signup, inviteCode: def.inviteCode, listed, isDefault: def.key === first,
       connected: connected && inst ? { instanceKey: inst.key, enabled: inst.enabled === 1, keySet: !!configSecret(cfg, "api_key"), secretSet: !!configSecret(cfg, "api_secret"), testOk: !!t?.ok, testAt: t?.at ?? null, testNote: t?.note ?? "", balanceUsd: t?.balanceUsd ?? "", plans: t?.plans ?? [] } : null,
     });
   }

@@ -65,6 +65,7 @@ mem_kb="$(sed -n 's/^MemTotal: *\([0-9]*\).*/\1/p' /proc/meminfo 2>/dev/null || 
 
 # ---- 2. Docker ----
 install_docker() {
+  local NAME VERSION # os-release 里也有这两个名字：不挡住的话，店名会变成「Ubuntu」
   . /etc/os-release
   case "${ID:-}:${ID_LIKE:-}" in
     ubuntu:*|debian:*|*:*debian*)

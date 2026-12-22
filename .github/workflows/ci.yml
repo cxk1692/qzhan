@@ -70,5 +70,12 @@ jobs:
           curl -fsSLO https://github.com/sanqian30006688/qzhan/releases/download/v1.4.0/qzhan.tar.gz
           sudo bash install.sh --package qzhan.tar.gz --sha256 edc0e6a85975ca97f5d519de9175901186fcb0927398477e181ed462afea6758 \
             --yes --domain shop.qzhan-check.internal --email owner@example.com --name 试装的店 | sed -E 's/(店主密钥：).+/\1（不打印）/'
-          curl -fsSk --retry 10 --retry-all-errors --resolve shop.qzhan-check.internal:443:127.0.0.1 https://shop.qzhan-check.internal/bigejia.json | grep -F '"name":"试装的店"'
+          got=""
+          for i in $(seq 1 20); do
+            got="$(curl -fsSk --resolve shop.qzhan-check.internal:443:127.0.0.1 https://shop.qzhan-check.internal/bigejia.json || true)"
+            case "$got" in *'"name":"试装的店"'*) break ;; esac
+            sleep 1
+          done
+          echo "价目表：$got"
+          case "$got" in *'"name":"试装的店"'*) ;; *) sudo docker compose --project-directory /opt/qzhan logs --no-color --tail 60; exit 1 ;; esac
           sudo qzhan status

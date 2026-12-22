@@ -183,8 +183,8 @@ ln -sf "$QZHAN_HOME/bin/qzhan" /usr/local/bin/qzhan
 # ---- 7. 启动 ----
 say "下载镜像、启动网站（第一次大约 1～3 分钟）…"
 cd "$QZHAN_HOME"
-docker compose pull --quiet
-docker compose up -d
+docker compose pull --quiet || warn "有镜像这次没拉下来，再试一次…"
+docker compose up -d # 还缺的镜像它会自己再拉一次；真拉不下来就停在这里
 ok=""
 for _ in $(seq 1 100); do
   if docker compose exec -T site bun /opt/qzhan/start.ts health >/dev/null 2>&1; then ok=1; break; fi

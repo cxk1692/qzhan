@@ -1620,7 +1620,8 @@ function StorefrontApp({ onLiteHome, liteTemplate = "" }: { onLiteHome?: () => v
   // 商品富文本 + 横幅 (phase5-rich-content.md): nothing here shows, or is even fetched, while the switches are off
   const storeBanners = useStoreBanners(settings["banners_enabled"] === "1", agentRef);
   const productRich = useProductRich(settings["rich_content_enabled"] === "1", detail?.spec.id ?? null);
-  // 商品分享 (phase5-share.md): a share link lands on #/p/<id> (the server sent the person here); open that product once
+  // #/p/<id> opens that product once, in every 店铺样式: a share link lands there (the server sent the person here), and so does every price on
+  // 货名单 (modules/hmd_listing.ts), whether 商品分享 is on or not.
   // 轻量版单页小店: #/buy/<id> opens that product's checkout, #/orders the order lookup; leaving them goes back.
   // 查订单 needs no products: a single-page shop with none yet opened its 商城 shop page instead (2026-11-09). A product
   // that isn't there (taken down, or none yet) goes back to the single page, never to the 商城's shop page.
@@ -1631,7 +1632,7 @@ function StorefrontApp({ onLiteHome, liteTemplate = "" }: { onLiteHome?: () => v
       const hash = window.location.hash;
       const clearHash = () => window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
       if (hash === "#/orders") { clearHash(); setSection("orders"); return; }
-      const id = Number(hash.match(/^#\/buy\/(\d{1,9})$/)?.[1] ?? 0);
+      const id = Number(hash.match(/^#\/(?:buy|p)\/(\d{1,9})$/)?.[1] ?? 0);
       if (!id || !storeLoaded) return; // the products aren't here yet: this runs again when they are
       clearHash();
       if (allSpecs.some((x) => x.spec.id === id)) { setSection("shop"); setDetailSpecId(id); }
@@ -1650,7 +1651,7 @@ function StorefrontApp({ onLiteHome, liteTemplate = "" }: { onLiteHome?: () => v
   }, [onLiteHome, section, detailSpecId]);
   const shareOn = settings["share_enabled"] === "1";
   useEffect(() => {
-    if (!shareOn || allSpecs.length === 0) return;
+    if (allSpecs.length === 0) return;
     const openFromHash = () => {
       const id = Number(window.location.hash.match(/^#\/p\/(\d{1,9})$/)?.[1] ?? 0);
       if (!id) return;
@@ -1660,7 +1661,7 @@ function StorefrontApp({ onLiteHome, liteTemplate = "" }: { onLiteHome?: () => v
     openFromHash();
     window.addEventListener("hashchange", openFromHash);
     return () => window.removeEventListener("hashchange", openFromHash);
-  }, [shareOn, allSpecs]);
+  }, [allSpecs]);
   const richMustRead = productRich ? (lang === "en" ? productRich.mustReadEn : productRich.mustReadZh) : "";
   const richMustText = productRich ? (lang === "en" ? productRich.mustReadTextEn : productRich.mustReadTextZh) : "";
   const richIntro = productRich ? (lang === "en" ? productRich.introEn : productRich.introZh) : "";

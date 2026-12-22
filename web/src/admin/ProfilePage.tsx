@@ -9,6 +9,7 @@ import { syncSiteName } from "../brand";
 import { isHostedShop, isSelfHosted } from "../brand";
 import type { AdminPage } from "../adminPages";
 import { Button, NumSection, PageLead, Panel, Skeleton } from "./ui";
+import { HmdListingCard } from "./HmdListingCard"; // 让货名单收录
 import { SiteAddressCard } from "./SiteAddressCard"; // 网址：店主自己换前缀 (2026-11-03)
 
 const plain = (reason: string) => reason.replace(/^[a-z_]+:\s*/, "");
@@ -93,7 +94,7 @@ export function ProfilePage({ onGo, contacts }: {
         {contacts ? <div className="adm-prod-sub adm-profile-contacts"><h3>Telegram、微信、QQ <small>想让顾客用这些找你，就加在这里；加了马上显示在店里</small></h3>{contacts}</div> : null}
       </NumSection>
       {/* 换网址 asks Q站's 总控台 (qqai.app addresses); a 单店版 owner points their own domain at their own server */}
-      {isSelfHosted() ? null : <SiteAddressCard />}
+      {isSelfHosted() ? <HmdListingCard /> : <SiteAddressCard />}
       <Panel>
         <details className="adm-moreset adm-prod-moreset">
           <summary>更多设置：店铺图标、客服时间、时区、公司信息 <small>{moreFilled ? `填了 ${moreFilled} 项` : "都可以以后再弄"}</small></summary>

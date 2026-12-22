@@ -32,7 +32,7 @@ jobs:
       - run: docker build --build-arg QZHAN_VERSION=ci -t qzhan:ci .
       - name: 第一次启动能做完（领店主密钥、建定时任务钥匙）
         run: |
-          printf 'QZHAN_DOMAIN=shop.example.com\nQZHAN_EMAIL=owner@example.com\nQZHAN_IMAGE=qzhan:ci\n' > .env
+          printf 'QZHAN_DOMAIN=shop.example.com\nQZHAN_EMAIL=owner@example.com\nQZHAN_HMD=1\nQZHAN_IMAGE=qzhan:ci\n' > .env
           docker compose up -d --no-build site jobs
           for i in $(seq 1 60); do docker compose exec -T site bun /opt/qzhan/start.ts health && break; sleep 3; done
           docker compose exec -T site bun /opt/qzhan/start.ts health
@@ -43,6 +43,8 @@ jobs:
           { echo 'ci-backup-pass'; cat /tmp/b.tgz; } | docker compose exec -T site bun /opt/qzhan/start.ts encrypt > /tmp/b.enc
           { echo 'ci-backup-pass'; cat /tmp/b.enc; } | docker compose exec -T site bun /opt/qzhan/start.ts decrypt | cmp - /tmp/b.tgz
           if { echo 'wrong-pass'; cat /tmp/b.enc; } | docker compose exec -T site bun /opt/qzhan/start.ts decrypt > /dev/null; then echo "错的密码也解开了"; exit 1; fi
+          # 安装时选的「让货名单收录」进了店里：价目表打得开，还没有商品
+          docker compose exec -T site bun -e 'const r = await fetch("http://127.0.0.1:3420/bigejia.json"); const j = r.ok ? await r.json() : null; if (j?.format !== "bigejia.v1" || j.items.length !== 0) { console.error(r.status, j); process.exit(1); }'
           # 浏览器安全响应头
           docker compose exec -T site bun -e 'const r = await fetch("http://127.0.0.1:3420/admin"); const h = r.headers; if (!(h.get("content-security-policy") ?? "").includes("frame-ancestors") || h.get("x-frame-options") !== "SAMEORIGIN" || h.get("x-content-type-options") !== "nosniff") { console.error([...h]); process.exit(1); }'
           docker compose logs --no-color site jobs | tail -40

@@ -187,7 +187,7 @@ async function firstRun() {
     await child.exited;
   }
 
-  // 店名和收提醒的邮箱：只在第一次写，之后店主在后台改
+  // 店名、收提醒的邮箱、要不要让货名单收录（安装时问过的）：只在第一次写，之后店主在后台改
   const db = new Database(DB);
   try {
     db.exec("PRAGMA busy_timeout=5000");
@@ -196,6 +196,8 @@ async function firstRun() {
     const email = (process.env.QZHAN_ADMIN_EMAIL ?? "").trim().toLowerCase();
     if (name) put.run("site_name", name);
     if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) put.run("alert_email", email);
+    const hmd = (process.env.QZHAN_ADMIN_HMD ?? "").trim(); // 没问过（自己从源码装）就空着，后台首页会问一次
+    if (hmd === "1" || hmd === "0") put.run("hmd_listing", hmd);
   } finally {
     db.close();
   }

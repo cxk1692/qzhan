@@ -166,6 +166,8 @@ export const SETTINGS: SettingDef[] = [
   { key: "rich_content_enabled", label: "商品富文本详情", page: "站点", type: "bool01", default: "0", editable: true, public: true, invalid: INVALID("开关只能填 0 或 1") },
   { key: "banners_enabled", label: "横幅和公告", page: "站点", type: "bool01", default: "0", editable: true, public: true, invalid: INVALID("开关只能填 0 或 1") },
   // 添加到手机主屏幕 (modules/home_screen.ts): the tip in the shop (on unless the owner turns it off); the phone icon the owner made
+  // 让货名单收录 (modules/hmd_listing.ts): "" = the owner has not been asked yet (a shop from before v1.4.0): nothing is made or sent
+  { key: "hmd_listing", label: "让货名单（比价网站）收录这家店", page: "站点", type: "bool01", default: "", editable: false, auditValue: true, invalid: INVALID("开关只能填 0 或 1") },
   { key: "home_screen_tip", label: "店里提示「添加到手机主屏幕」", page: "站点", type: "bool01", default: "1", editable: true, public: true, invalid: INVALID("开关只能填 0 或 1") },
   { key: "home_icon_stamp", label: "手机桌面图标（店主做的）", page: "站点", type: "string", default: "", editable: false },
   { key: "home_icon_from", label: "手机桌面图标是用什么做的", page: "站点", type: "string", default: "", editable: false },

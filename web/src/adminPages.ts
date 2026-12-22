@@ -89,7 +89,7 @@ export const ADMIN_GROUPS = [
   ] },
   // 2026-12-09: 店铺资料 · 外观 · 法律文书 · Telegram 提醒 are what a new shop needs; the rest sit behind 「更多」 at the end of the tabs
   { key: "store", title: "店铺", icon: "shop", pages: [
-    { key: "profile", label: "店铺资料", desc: "店名、顾客怎么找你（邮箱、Telegram、微信）、网址；店铺图标、公司信息、时区在更多设置里", lite: true },
+    { key: "profile", label: "店铺资料", desc: "店名、顾客怎么找你（邮箱、Telegram、微信）、网址、比价网站收录；店铺图标、公司信息、时区在更多设置里", lite: true },
     // 后台重整第 6 步：客服联系方式并进「店铺资料」，菜单里不再单列；直接打开还能用
     { key: "contacts", label: "客服联系方式", desc: "顾客能看到的联系方式", lite: true, navHidden: true },
     { key: "theme", label: "外观", desc: "店铺样式（单页版 / 商城版 / 橱窗版 / 价目单版）和配色；手机主屏幕（顾客把店放到手机桌面）", lite: true },
@@ -271,7 +271,7 @@ const TASKS: Partial<Record<AdminPage, RegExp>> = {
   trade: /查单|查订单|找订单|退钱|退款|补发/,
   paylib: /支付宝|微信收款|收款码|二维码|钱怎么收|怎么收钱|绑定支付|开通支付|stripe|bbpay/i,
   finance: /钱去哪|赚了|卖了多少|收了多少|营业额|流水|对账/,
-  profile: /店名|改名|客服邮箱|联系方式|换网址|域名|logo|时区/i,
+  profile: /店名|改名|客服邮箱|联系方式|换网址|域名|logo|时区|货名单|比价网站|收录/i,
   theme: /装修|换颜色|模板|改样式/,
   supplyguide: /哪里进货|怎么进货|没货|找货源|货从哪/,
   aihosting: /mcp|api|claude|gpt|gemini|接.{0,4}ai|ai.{0,4}(管店|看店|助手|连接|运营|密钥)/i,

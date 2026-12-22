@@ -24,6 +24,7 @@ import { evaluateRules, executeDuePending, HEARTBEAT_KEY, sendWeeklyReport } fro
 import { stateSet } from "../core/job_state";
 import { syncPlanState } from "../core/plan";
 import { syncUpstreams } from "../modules/shop_supply"; // 店主之间批发
+import { hmdListingTick } from "../modules/hmd_listing"; // 让货名单收录
 import "../core/platform"; // 合规: a new plan state also applies takedowns and the word list
 import { breakerLevel } from "../core/site_gate";
 
@@ -58,6 +59,14 @@ export const JOBS: JobDef[] = [
     schedule: { kind: "interval", seconds: 5 * MIN },
     startEnabled: true,
     run: () => syncUpstreams(ctx),
+  },
+  {
+    // 让货名单收录: the shop's address is sent once there is something to buy, then asked how it went; off = nothing is sent
+    key: "hmd-listing",
+    title: "提交给比价网站货名单",
+    schedule: { kind: "interval", seconds: 10 * MIN },
+    startEnabled: true,
+    run: () => hmdListingTick(ctx),
   },
   {
     // 地基 A (2026-10-25): Telegram commands from the owner's chat (「状态」; L3 adds 「熔断」). Only this process reads Telegram.

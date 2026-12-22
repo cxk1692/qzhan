@@ -3,6 +3,7 @@
 #   QZHAN_DOMAIN   店的域名，例如 shop.example.com（要先解析到这台服务器）
 #   QZHAN_EMAIL    你的邮箱：申请证书用，也是店里收提醒的邮箱
 #   QZHAN_NAME     店名（以后在后台还能改）
+#   QZHAN_HMD      要不要让免费比价网站货名单（hmd.ngo）收录：1 = 要，0 = 不要，空着 = 登录后台时再问你（只在第一次启动时看，以后在后台改）
 #   QZHAN_IMAGE    用哪个镜像（安装包里写好了带 sha256 的版本；自己从源码装就留空，用 docker compose build）
 name: qzhan
 
@@ -16,6 +17,7 @@ x-shop: &shop
     QZHAN_DOMAIN: ${QZHAN_DOMAIN:?请在 .env 里填 QZHAN_DOMAIN}
     QZHAN_ADMIN_EMAIL: ${QZHAN_EMAIL:-}
     QZHAN_ADMIN_NAME: ${QZHAN_NAME:-}
+    QZHAN_ADMIN_HMD: ${QZHAN_HMD:-}
     TZ: ${TZ:-Asia/Shanghai}
   logging:
     driver: json-file

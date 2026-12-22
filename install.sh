@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Q站 卡网 安装脚本。请先下载、看一眼、再运行（不要 curl | bash）：
-#   curl -fsSLO https://github.com/sanqian30006688/qzhan/releases/latest/download/install.sh
-#   sudo bash install.sh
-# 它会：装 Docker（没装的话，先问你）→ 问你的域名、邮箱、店名 → 下载这一版的安装包并核对 sha256 →
+# Q站 卡网 安装脚本。先下载、再运行（不要 curl | bash）；想看看它做什么，下载完先 less install.sh：
+#   curl -fsSLO https://github.com/sanqian30006688/qzhan/releases/latest/download/install.sh && sudo bash install.sh
+# 它会：装 Docker（没装的话，先问你）→ 问你的域名、邮箱、店名、要不要让比价网站收录 → 下载这一版的安装包并核对 sha256 →
 #       装到 /opt/qzhan → 启动网站、定时任务和 Caddy（自动申请 HTTPS 证书）→ 告诉你后台地址和店主密钥。
 # 不问问题直接装：sudo bash install.sh --domain shop.example.com --email you@example.com --name 我的小店 --yes
+#   （--yes 时会让货名单收录；不要的话加 --no-hmd）
 set -euo pipefail
 
 # 发布时由 scripts/make-release.sh 填好（这三行没填的 install.sh 不能用）
@@ -13,7 +13,7 @@ QZHAN_SHA256="__QZHAN_SHA256__"
 QZHAN_URL="__QZHAN_URL__"
 
 QZHAN_HOME="${QZHAN_HOME:-/opt/qzhan}"
-DOMAIN="" EMAIL="" NAME="" YES="" PACKAGE="" PANEL=""
+DOMAIN="" EMAIL="" NAME="" YES="" PACKAGE="" PANEL="" HMD="" OLD_DATA=""
 
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
 warn() { printf '\033[33m%s\033[0m\n' "$*"; }
@@ -31,6 +31,8 @@ while [ $# -gt 0 ]; do
     --email) EMAIL="${2:-}"; shift 2 ;;
     --name) NAME="${2:-}"; shift 2 ;;
     --yes|-y) YES=1; shift ;;
+    --hmd) HMD=1; shift ;;       # 让免费比价网站货名单（hmd.ngo）收录
+    --no-hmd) HMD=0; shift ;;    # 不要收录
     --panel) PANEL=1; shift ;; # 宝塔 / 1Panel：不开 Caddy，用面板的反向代理
     --package) PACKAGE="${2:-}"; shift 2 ;; # 已经下载好的安装包（还是要核对 sha256）
     --sha256) QZHAN_SHA256="${2:-}"; shift 2 ;;
@@ -92,9 +94,10 @@ if docker volume inspect qzhan_data >/dev/null 2>&1; then
   warn "这台服务器上有以前装过的 Q站 留下的数据（Docker 卷 qzhan_data）：会接着用它，店里的东西都还在。"
   warn "想从头开一家新店，先停下来备份或删掉这个卷（docker volume rm qzhan_data，删了就找不回来）。"
   yes_no "接着用以前的数据吗？" || die "停在这里，什么都没改。"
+  OLD_DATA=1
 fi
 
-# ---- 3. 问三个问题 ----
+# ---- 3. 问四个问题 ----
 while :; do
   ask DOMAIN "店的域名（例如 shop.example.com，要先在域名商那里解析到这台服务器）" "$DOMAIN"
   DOMAIN="$(printf '%s' "$DOMAIN" | tr 'A-Z' 'a-z' | sed -e 's#^https\{0,1\}://##' -e 's#/.*$##' -e 's#^www\.##')"
@@ -110,6 +113,12 @@ while :; do
 done
 ask NAME "店名（以后在后台还能改）" "${NAME:-我的小店}"
 NAME="$(printf '%s' "$NAME" | tr -d '\n\r"$`\\' | cut -c1-40)"
+if [ -n "$OLD_DATA" ]; then HMD="" # 接着用以前的店：它自己的选择还在，不重新问
+elif [ -z "$HMD" ]; then
+  echo "货名单（https://hmd.ngo）是本项目作者做的免费比价网站，顾客在那里比价，点一下就到你店里买。"
+  echo "选「要」：店里有东西卖以后，自动把店铺网址提交给它；公开的只有店名、商品名、价格和有没有货。后台「店铺资料」随时能关。"
+  if yes_no "要让它收录你的店吗？"; then HMD=1; else HMD=0; fi
+fi
 
 resolved="$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk '{print $1}' | sort -u | tr '\n' ' ' || true)"
 if [ -z "$resolved" ]; then
@@ -159,6 +168,7 @@ ln -sf "$QZHAN_HOME/bin/qzhan" /usr/local/bin/qzhan
     echo "QZHAN_DOMAIN=$DOMAIN"
     echo "QZHAN_EMAIL=$EMAIL"
     echo "QZHAN_NAME=\"$NAME\""
+    echo "QZHAN_HMD=$HMD"
     echo "QZHAN_IMAGE=$IMAGE"
     [ -n "$PANEL" ] && echo "COMPOSE_FILE=compose.yaml:compose.panel.yaml"
   } > "$QZHAN_HOME/.env" )
@@ -184,6 +194,10 @@ echo "  店主后台：https://$DOMAIN/admin"
 if [ -n "$OWNER_KEY" ]; then echo "  店主密钥：$OWNER_KEY"
 else echo "  店主密钥：用以前的（这次没有新生成：店里已经有主人了）"; fi
 echo
+case "$HMD" in
+  1) echo "  比价网站：开着。店里有东西卖以后，自动把网址提交给货名单（https://hmd.ngo）；不想要，在后台「店铺资料」关掉。"; echo ;;
+  0) echo "  比价网站：没开。以后想让货名单收录，在后台「店铺资料」打开。"; echo ;;
+esac
 echo "接下来（店主手册里每一步都有图）："
 echo "  1. 用上面的店主密钥登录后台，设好登录密码和两步验证（手机验证器）。"
 echo "  2. 存好店主密钥以后，运行：sudo qzhan forget-owner-key（把服务器上的那份删掉）。"

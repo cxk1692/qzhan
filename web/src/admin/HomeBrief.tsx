@@ -9,6 +9,7 @@ import { api } from "../api";
 import type { AdminPage } from "../adminPages";
 import { isHostedShop, siteName } from "../brand";
 import { homeMode, NEW_PRODUCT_INTENT, roadOf } from "./road";
+import { HmdListingAsk } from "./HmdListingCard";
 import { OpenedCard, RoadMap, ShopLink } from "./RoadMap";
 import { Button, EmptyState, Panel, ProgressBar, Skeleton } from "./ui";
 
@@ -195,6 +196,7 @@ export function HomeBrief({ onGo, canOpen = () => true, owner = false }: { owner
           {road.opened && road.later.length > 0 && d.setup.show && <Button kind="text" onClick={() => onGo("legal")}>查看服务条款和退款政策 ›</Button>}
         </>}
       {setup && !urgent && pending}
+      <HmdListingAsk />
     </div>;
   }
 

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { isSelfHosted } from "../brand";
-import { Badge, Button, Panel, PanelHead, Toggle } from "./ui";
+import { Badge, Button, Field, MoreSettings, Panel, PanelHead, Toggle } from "./ui";
 
 const HMD_URL = "https://hmd.ngo";
 const plain = (r: string) => r.replace(/^[a-z_]+:\s*/, "");
@@ -35,6 +35,37 @@ function useHmdListing() {
   return { d: q.data?.ok && q.data.available ? q.data : null, busy, msg, set };
 }
 
+/** 在货名单的站长后台认领这家店：那边给的验证码粘贴到这里，写进价目表文件，店名和商品都不用动 */
+function ClaimCode({ code }: { code: string }) {
+  const qc = useQueryClient();
+  const [v, setV] = useState(code);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const save = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await api.adminHmdListingCode({ code: v });
+      setMsg(r.ok ? { ok: true, text: v.trim() ? "已保存，货名单下次来读你的店就认得了" : "已去掉" } : { ok: false, text: plain(r.reason) });
+      if (r.ok) await qc.invalidateQueries({ queryKey: ["admin-hmd-listing"] });
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <MoreSettings title="认领这家店（可以不弄）" defaultOpen={!!code}>
+      <p className="adm-prod-muted">在<a href={`${HMD_URL}/apply/owner`} target="_blank" rel="noreferrer">货名单的站长后台 ↗</a>认领以后，能看到每天有多少人从那里点进你的店。它会给你一个 hmd- 开头的验证码，粘贴到下面，点保存。</p>
+      <Field label="货名单验证码" hint="验证过了就可以清空。">
+        {(id) => <input id={id} className="adm-input" value={v} placeholder="hmd-xxxxxxxx" autoComplete="off" spellCheck={false} maxLength={40} onChange={(e) => setV(e.target.value)} />}
+      </Field>
+      <Button disabled={busy || v.trim().toLowerCase() === code} onClick={() => void save()}>保存</Button>
+      {msg ? <p role="status" aria-live="polite" className="adm-prod-msg" data-ok={msg.ok ? "true" : "false"}>{msg.text}</p> : null}
+    </MoreSettings>
+  );
+}
+
 /** 店铺资料：开关 + 现在到哪一步了 */
 export function HmdListingCard() {
   const { d, busy, msg, set } = useHmdListing();
@@ -51,6 +82,7 @@ export function HmdListingCard() {
       {on ? <p className="adm-prod-muted mt-2">{d.text}{d.lastReadAt ? ` 货名单上次来读：${ago(d.lastReadAt)}。` : ""}</p> : null}
       <p className="adm-prod-muted mt-2">公开的只有顾客在店里本来就看得到的：店名、商品名、价格、有没有货{d.fileUrl ? <>（<a href={d.fileUrl} target="_blank" rel="noreferrer">看看这个文件 ↗</a>）</> : null}。库存数、订单、顾客、你的资料都不会给。关掉以后，货名单下次来读就把你的店下架。</p>
       {msg ? <p role="status" aria-live="polite" className="adm-prod-msg" data-ok={msg.ok ? "true" : "false"}>{msg.text}</p> : null}
+      {on ? <ClaimCode code={d.code} /> : null}
     </Panel>
   );
 }

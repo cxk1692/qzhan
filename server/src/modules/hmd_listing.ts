@@ -5,6 +5,7 @@
 //   1. 生成这个文件：店名，和店铺首页上本来就看得到的商品（名称、价格、有没有货、链接）。不写库存数、成本、合作伙伴价、订单、顾客。
 //   2. 第一次有能买的商品时，把店铺网址提交给货名单（只发网址这一项），再问几次「收了没有」给店主看。
 //   3. 关掉：文件变成 404，货名单下次来读就下架，不再提交。重新打开会再提交一次。
+// 店主在货名单的站长后台认领这家店时，把那边给的验证码（hmd- 加 8 位）填在这里，写进文件最外层的 verify，不用改店名、不用改文件。
 // 开关是设置 hmd_listing：新装的店在安装时问一句（直接回车 = 开），以前装好的店升级以后是空的（还没选）= 不生成、不提交，后台首页问店主一次。
 //
 // 文件暂时给不了（维护、整站锁定）答 503，从不答 404：对货名单来说 404 就是店主自己撤掉了。
@@ -24,7 +25,7 @@ export const PRICE_FILE_PATH = "/bigejia.json";
 export const PRICE_FILE_FORMAT = "bigejia.v1";
 /** what 货名单 takes from one file */
 const MAX_ITEMS = 500, MAX_TITLE = 120, MAX_NAME = 40;
-const KEY = "hmd_listing", REPORT_KEY = "hmd_listing_report", READS_KEY = "hmd_listing_reads";
+const KEY = "hmd_listing", CODE_KEY = "hmd_verify", REPORT_KEY = "hmd_listing_report", READS_KEY = "hmd_listing_reads";
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
 // ---------------------------------------------------------------------------
@@ -36,6 +37,13 @@ export function hmdChoice(ctx: Ctx): "1" | "0" | "" {
   return v === "1" || v === "0" ? v : "";
 }
 export const hmdListingOn = (ctx: Ctx): boolean => isSelfHosted() && hmdChoice(ctx) === "1";
+
+/** the code 货名单's 站长后台 gives an owner who claims the shop; "" = none, and nothing that is not such a code ever gets into the file */
+const CODE = /^hmd-[0-9a-f]{8}$/;
+export function hmdCode(ctx: Ctx): string {
+  const v = settingRaw(ctx, CODE_KEY, "").trim();
+  return CODE.test(v) ? v : "";
+}
 
 /** the shop's own https address, or "" when it has none 货名单 could open (localhost, an IP, http) */
 export function publicSite(base = siteBase()): string {
@@ -52,7 +60,7 @@ export function publicSite(base = siteBase()): string {
 // The file
 // ---------------------------------------------------------------------------
 export type PriceItem = { id: string; title: string; price: number; status: "in_stock" | "low_stock" | "out_of_stock"; url: string };
-export type PriceFile = { format: string; name: string; currency: "CNY"; items: PriceItem[] };
+export type PriceFile = { format: string; name: string; currency: "CNY"; verify?: string; items: PriceItem[] };
 type StoreSpec = { id: number; name: string; priceYuan: number; stockLevel: string; payments: { id: number }[] };
 type Storefront = { brands: { name: string; specs: StoreSpec[] }[] };
 
@@ -80,7 +88,8 @@ export async function buildPriceFile(ctx: Ctx, site = siteBase()): Promise<Price
     const status = !open || s.stockLevel === "sold_out" ? "out_of_stock" : s.stockLevel === "low" ? "low_stock" : "in_stock";
     items.push({ id: String(s.id), title, price: Math.round(s.priceYuan * 100) / 100, status, url: `${site}/#/p/${s.id}` });
   }
-  return { format: PRICE_FILE_FORMAT, name: line(siteName(ctx), MAX_NAME), currency: "CNY", items };
+  const verify = hmdCode(ctx);
+  return { format: PRICE_FILE_FORMAT, name: line(siteName(ctx), MAX_NAME), currency: "CNY", ...(verify ? { verify } : {}), items };
 }
 
 // one minute: 货名单 comes about once an hour, and nobody else gets to make the server work for it
@@ -225,17 +234,17 @@ export async function hmdView(ctx: Ctx, t = Date.now()): Promise<View> {
   return { tone: "wait", title: "马上提交", text: r.tries > 0 ? "刚才没提交成，过一会儿自动再试，你不用做什么。" : "几分钟之内自动提交，你不用做什么。" };
 }
 
-const EMPTY = { available: false, choice: "", tone: "off", title: "", text: "", fileUrl: "", lastReadAt: 0 };
+const EMPTY = { available: false, choice: "", tone: "off", title: "", text: "", fileUrl: "", lastReadAt: 0, code: "" };
 export const HmdListingActions = {
   adminHmdListing: defineAction({
     request: z.object({ apiKey: z.string().optional() }),
-    response: z.object({ ok: z.boolean(), reason: z.string(), available: z.boolean(), choice: z.string(), tone: z.string(), title: z.string(), text: z.string(), fileUrl: z.string(), lastReadAt: z.number() }),
+    response: z.object({ ok: z.boolean(), reason: z.string(), available: z.boolean(), choice: z.string(), tone: z.string(), title: z.string(), text: z.string(), fileUrl: z.string(), lastReadAt: z.number(), code: z.string() }),
     async handler(ctx, args) {
       const auth = await checkScope(ctx, args.apiKey, "dashboard:read", "adminHmdListing");
       if (!auth.ok) return { ok: false, reason: auth.reason, ...EMPTY };
       if (!isSelfHosted()) return { ok: true, reason: "ok", ...EMPTY };
       const choice = hmdChoice(ctx);
-      return { ok: true, reason: "ok", available: true, choice, ...(await hmdView(ctx)), fileUrl: choice === "1" ? `${siteBase()}${PRICE_FILE_PATH}` : "", lastReadAt: reads(ctx).at(-1) ?? 0 };
+      return { ok: true, reason: "ok", available: true, choice, ...(await hmdView(ctx)), fileUrl: choice === "1" ? `${siteBase()}${PRICE_FILE_PATH}` : "", lastReadAt: reads(ctx).at(-1) ?? 0, code: hmdCode(ctx) };
     },
   }),
   /** the switch; turning it on again also sends the shop in again */
@@ -253,6 +262,24 @@ export const HmdListingActions = {
       stateSet(ctx, READS_KEY, "[]");
       cached = null;
       await audit(ctx, auth.caller.operatorType, "setting.updated", `setting:${KEY}`, { value: after }, { operatorType: auth.caller.operatorType, operatorId: auth.caller.operatorId, before: { value: before }, after: { value: after } });
+      return { ok: true, reason: "saved" };
+    },
+  }),
+  /** the code for claiming the shop in 货名单's 站长后台; "" takes it out of the file again */
+  adminHmdListingCode: defineAction({
+    request: z.object({ apiKey: z.string().optional(), code: z.string().max(100) }),
+    response: z.object({ ok: z.boolean(), reason: z.string() }),
+    async handler(ctx, args) {
+      const auth = await checkScope(ctx, args.apiKey, "settings:write", "adminHmdListingCode", `setting:${CODE_KEY}`);
+      if (!auth.ok) return { ok: false, reason: auth.reason };
+      if (!isSelfHosted()) return { ok: false, reason: "not_self_hosted: 只有装在自己服务器上的店有这一格" };
+      const after = args.code.trim().toLowerCase();
+      if (after && !CODE.test(after)) return { ok: false, reason: "code_invalid: 验证码是 hmd- 开头、后面 8 位数字或字母，从货名单的站长后台整个复制过来" };
+      const before = hmdCode(ctx);
+      if (before === after) return { ok: true, reason: "nothing" };
+      sq(ctx).query("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(CODE_KEY, after);
+      cached = null;
+      await audit(ctx, auth.caller.operatorType, "setting.updated", `setting:${CODE_KEY}`, { value: after }, { operatorType: auth.caller.operatorType, operatorId: auth.caller.operatorId, before: { value: before }, after: { value: after } });
       return { ok: true, reason: "saved" };
     },
   }),

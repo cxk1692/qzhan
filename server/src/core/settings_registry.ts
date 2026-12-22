@@ -168,6 +168,7 @@ export const SETTINGS: SettingDef[] = [
   // 添加到手机主屏幕 (modules/home_screen.ts): the tip in the shop (on unless the owner turns it off); the phone icon the owner made
   // 让货名单收录 (modules/hmd_listing.ts): "" = the owner has not been asked yet (a shop from before v1.4.0): nothing is made or sent
   { key: "hmd_listing", label: "让货名单（比价网站）收录这家店", page: "站点", type: "bool01", default: "", editable: false, auditValue: true, invalid: INVALID("开关只能填 0 或 1") },
+  { key: "hmd_verify", label: "货名单验证码（认领这家店用）", page: "站点", type: "string", default: "", editable: false, auditValue: true },
   { key: "home_screen_tip", label: "店里提示「添加到手机主屏幕」", page: "站点", type: "bool01", default: "1", editable: true, public: true, invalid: INVALID("开关只能填 0 或 1") },
   { key: "home_icon_stamp", label: "手机桌面图标（店主做的）", page: "站点", type: "string", default: "", editable: false },
   { key: "home_icon_from", label: "手机桌面图标是用什么做的", page: "站点", type: "string", default: "", editable: false },

@@ -44,7 +44,7 @@ export const ACTION_CATEGORIES: Record<string, ActionCategory> = {
   adminImportShopPack: "owner_only",
   adminImportFakaBackup: "owner_only",
   adminBrief: "admin_read", adminDismissSetupChecklist: "admin_write",
-  adminHmdListing: "admin_read", adminHmdListingSet: "admin_write", // 让货名单收录 (modules/hmd_listing.ts)
+  adminHmdListing: "admin_read", adminHmdListingSet: "admin_write", adminHmdListingCode: "admin_write", // 让货名单收录 (modules/hmd_listing.ts)
   adminPaymentDirectory: "admin_read", adminPayConnect: "admin_write",
   adminPayCards: "admin_read", adminPayCardSave: "admin_write", adminPayCardSwitch: "admin_write", // 收款卡片 (后台重整第 5 步)
   adminSiteAddress: "admin_read", adminSiteAddressChange: "owner_only", adminSiteAddressOwn: "owner_only", // 店主自己换网址前缀 / 用自己的域名 (2026-11-03)

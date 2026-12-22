@@ -6160,7 +6160,7 @@ export const Actions = {
         })),
       })),
       recommended: z.array(z.object({
-        brand: z.object({ id: z.number(), name: z.string(), subtitle: z.string(), accent: z.string(), isFeatured: z.number() }),
+        brand: z.object({ id: z.number(), name: z.string(), subtitle: z.string(), accent: z.string(), isFeatured: z.number(), logoUrl: z.string().nullable().optional() }),
         spec: z.object({
           id: z.number(), name: z.string(), description: z.string(), intro: z.string(), mustRead: z.string(), mustReadAck: z.number().default(0),
           priceYuan: z.number(), basePriceYuan: z.number().optional(), inventoryMode: z.string(), inventoryQty: z.number(), lowStockThreshold: z.number(), isSellable: z.number(), isFeatured: z.number(), isSourced: z.number(), stockLevel: z.string(), soldCount: z.number(), saleNotice: z.string().default(""), maxPerOrder: z.number().default(10), isGpt: z.boolean().default(false), en: z.record(z.string(), z.string()).default({}),
@@ -6328,7 +6328,7 @@ export const Actions = {
       // Recommended strip: brand-level flag, global across categories, never
       // scoped by the selected category or the search text (unchanged rule).
       const recommended = visibleBrands
-        .flatMap((b) => specRows.filter((s) => s.brandId === b.id && (s.isFeatured === 1 || b.isFeatured === 1)).map((s) => ({ brand: { id: b.id, name: b.name, subtitle: b.subtitle, accent: b.accent, isFeatured: b.isFeatured, en: englishOf(trRows, "brand", b.id) }, spec: mapSpec(s) })))
+        .flatMap((b) => specRows.filter((s) => s.brandId === b.id && (s.isFeatured === 1 || b.isFeatured === 1)).map((s) => ({ brand: { id: b.id, name: b.name, subtitle: b.subtitle, accent: b.accent, isFeatured: b.isFeatured, logoUrl: (b as any).logoUrl ?? null, en: englishOf(trRows, "brand", b.id) }, spec: mapSpec(s) })))
         .slice(0, 6);
       const q = (args.search ?? "").trim().toLowerCase();
       const selectedCategoryId = args.categoryId != null && activeCatIds.has(args.categoryId) ? args.categoryId : null;

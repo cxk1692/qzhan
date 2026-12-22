@@ -5,7 +5,7 @@
 #       装到 /opt/qzhan → 启动网站、定时任务和 Caddy（自动申请 HTTPS 证书）→ 告诉你后台地址和店主密钥。
 # 不问问题直接装：sudo bash install.sh --domain shop.example.com --email you@example.com --name 我的小店 --yes
 #   （--yes 时会让货名单收录；不要的话加 --no-hmd）
-set -euo pipefail
+set -Eeuo pipefail
 
 # 发布时由 scripts/make-release.sh 填好（这三行没填的 install.sh 不能用）
 QZHAN_VERSION="__QZHAN_VERSION__"
@@ -23,6 +23,8 @@ ask() { # ask 变量名 问题 [默认值]
   if [ -n "$YES" ]; then v="$def"; else read -r -p "$2${def:+（直接回车 = $def）}：" v </dev/tty || true; v="${v:-$def}"; fi
   printf -v "$1" '%s' "$v"
 }
+# 意料之外的错误也要说一声，从不一声不响地停在半路
+trap 'warn "安装没做完就停了（install.sh 第 $LINENO 行）。再运行一次同一条命令会接着装；还是停在这里，就把上面的字发到 https://github.com/sanqian30006688/qzhan/issues" >&2' ERR
 yes_no() { [ -n "$YES" ] && return 0; local a=""; read -r -p "$1 [Y/n] " a </dev/tty || true; [[ ! "$a" =~ ^[Nn] ]]; }
 
 while [ $# -gt 0 ]; do
@@ -50,7 +52,12 @@ if [ -z "$PACKAGE" ]; then
   [[ "$QZHAN_URL" =~ ^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/ ]] || die "这份 install.sh 的下载地址不对。"
 fi
 if [ -f "$QZHAN_HOME/.env" ]; then
-  die "这台服务器已经装过 Q站（$QZHAN_HOME）。升级请运行：sudo qzhan update"
+  # 上次停在半路（设置写好了，网站从没启动过，所以还没有数据）：接着装。Docker 没开、看不到有没有数据，就什么都不动
+  if docker info >/dev/null 2>&1 && ! docker volume inspect qzhan_data >/dev/null 2>&1; then
+    warn "上次没装完就停了，现在接着装。"
+  else
+    die "这台服务器已经装过 Q站（$QZHAN_HOME）。网站没开着就运行：sudo qzhan start；升级请运行：sudo qzhan update"
+  fi
 fi
 for c in curl tar sha256sum; do command -v "$c" >/dev/null || die "缺少命令 $c，请先装上"; done
 mem_kb="$(sed -n 's/^MemTotal: *\([0-9]*\).*/\1/p' /proc/meminfo 2>/dev/null || echo 0)"
@@ -170,7 +177,7 @@ ln -sf "$QZHAN_HOME/bin/qzhan" /usr/local/bin/qzhan
     echo "QZHAN_NAME=\"$NAME\""
     echo "QZHAN_HMD=$HMD"
     echo "QZHAN_IMAGE=$IMAGE"
-    [ -n "$PANEL" ] && echo "COMPOSE_FILE=compose.yaml:compose.panel.yaml"
+    if [ -n "$PANEL" ]; then echo "COMPOSE_FILE=compose.yaml:compose.panel.yaml"; fi
   } > "$QZHAN_HOME/.env" )
 
 # ---- 7. 启动 ----

@@ -1,0 +1,145 @@
+/* ===== 云兜奶油薄荷橙主题（基于 macaron 结构重着色）===== */
+.ui-shell[data-theme="macaron"], .xp-theme-scope[data-theme="macaron"] {
+  --xp-bg: #fffaF2;
+  --xp-bg-image: linear-gradient(90deg, #f6b26e 0 18%, #fdefd9 18% 42%, #a8dcc6 42% 68%, #fbe3c8 68% 100%);
+  --xp-bg-size: 100% 10px;
+  --xp-surface: #ffffff;
+  --xp-surface-2: #fff7ea;
+  --xp-surface-3: #eefaf4;
+  --xp-inset: #fff6e8;
+  --xp-text: #3d2e22;
+  --xp-dim: #7b6553;
+  --xp-faint: #a7917d;
+  --xp-border: rgba(123, 101, 83, 0.22);
+  --xp-border-strong: rgba(123, 101, 83, 0.42);
+  --xp-gold: #d9772b;
+  --xp-gold-hi: #ef9a4f;
+  --xp-gold-deep: #b45818;
+  --xp-blue: #5fbfa1;
+  --xp-blue-text: #237562;
+  --xp-card-radius: 16px;
+  --xp-card-shadow: 4px 4px 0 rgba(217, 151, 86, 0.18);
+  --xp-selected-bg: #ffe7d1;
+  --xp-tint-gold-bg: #ffead5;
+  --xp-tint-gold-text: #9c4a0f;
+  --xp-tint-blue-bg: #e2f5ed;
+  --xp-tint-red-bg: #ffe2d8;
+  --xp-tint-green-bg: #ddf3e9;
+  --xp-hero-bg: linear-gradient(120deg, #fff2e0 0%, #e9f8f1 52%, #ffe9d4 100%);
+  --xp-nav-bg: rgba(255, 251, 244, 0.94);
+  --xp-accent-active: #ef9a4f;
+  --xp-on-accent: #3d2e22;
+  --xp-btn-bg: #a9ddc8;
+  --xp-btn-text: #3d2e22;
+  --xp-btn-border: #5c4635;
+  --xp-btn-shadow: 0 5px 0 #f2b580;
+  --xp-glass-bg: rgba(255, 251, 244, 0.86);
+  --xp-glass-bg-compact: rgba(255, 251, 244, 0.95);
+  --xp-glass-border: rgba(123, 101, 83, 0.24);
+  --xp-matte-bg: #ffffff;
+  --xp-body-text: #584535;
+  --xp-danger-text: #bf4229;
+  --xp-success-text: #237562;
+  --xp-scheme: light;
+  --xp-mac-1: #fff4e6;
+  --xp-mac-2: #e9f8f1;
+  --xp-mac-3: #ffffff;
+  --xp-mac-4: #ffe9d2;
+}
+
+.ui-shell[data-theme="macaron"] { background-color: #fffaf2 !important; color: var(--xp-text); }
+
+/* 顶栏：奶油白 + 薄荷绿激活态 */
+.ui-shell[data-theme="macaron"] .xp-topnav {
+  background: rgba(255, 250, 241, 0.92) !important;
+  border-bottom: 1px solid rgba(123, 101, 83, 0.16) !important;
+  box-shadow: 0 8px 26px rgba(90, 64, 40, 0.10) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.2) !important;
+  backdrop-filter: blur(18px) saturate(1.2) !important;
+}
+.ui-shell[data-theme="macaron"] .xp-topnav-link { color: #6e5a49 !important; }
+.ui-shell[data-theme="macaron"] .xp-topnav-link:hover { color: #3d2e22 !important; background: rgba(169, 221, 200, 0.22) !important; }
+.ui-shell[data-theme="macaron"] .xp-topnav-link[data-on="true"] {
+  color: #2f6f5d !important;
+  background: #ddf3e9 !important;
+  box-shadow: inset 0 0 0 1px rgba(47, 111, 93, 0.22) !important;
+}
+.ui-shell[data-theme="macaron"] .xp-topnav-search {
+  background: #fffdf8 !important;
+  border: 1.5px solid rgba(123, 101, 83, 0.22) !important;
+  box-shadow: inset 0 1px 2px rgba(90, 64, 40, 0.04) !important;
+}
+.ui-shell[data-theme="macaron"] .xp-topnav-search:focus-within { border-color: #e39b58 !important; background: #ffffff !important; }
+.ui-shell[data-theme="macaron"] .xp-topnav-cart {
+  color: #3d2e22 !important;
+  background: #fff1df !important;
+  border: 1.5px solid rgba(123, 101, 83, 0.22) !important;
+}
+.ui-shell[data-theme="macaron"] .xp-topnav-cart:hover { background: #ffe5c8 !important; }
+.ui-shell[data-theme="macaron"] .xp-lang-toggle { background: #eff9f4 !important; border: 1.5px solid rgba(123, 101, 83, 0.18) !important; color: #3d2e22; }
+
+/* 详情页顶部主视觉：浅奶油薄荷渐变上改深棕文字，保证可读 */
+.ui-shell[data-theme="macaron"] .xp-hero {
+  color: #3d2e22 !important;
+  border-color: rgba(217, 119, 43, 0.30) !important;
+  box-shadow: 0 18px 36px rgba(120, 90, 55, 0.12) !important;
+}
+.ui-shell[data-theme="macaron"] .xp-hero .metal-title {
+  background: linear-gradient(180deg, #3d2e22 10%, #7a4c2c 55%, #3d2e22 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+}
+.ui-shell[data-theme="macaron"] .xp-hero p,
+.ui-shell[data-theme="macaron"] .xp-hero span { color: #4a382a !important; }
+.ui-shell[data-theme="macaron"] .xp-hero [class*="bg-white/10"] { background: rgba(255, 255, 255, 0.55) !important; border-color: rgba(123, 101, 83, 0.22) !important; }
+.ui-shell[data-theme="macaron"] .xp-hero span[class*="bg-white"] { background: #ffffff !important; color: #3d2e22 !important; }
+
+/* 详情页/购物车/订单的大玻璃卡与下单框改浅色 */
+.ui-shell[data-theme="macaron"] .xp-glass-card,
+.ui-shell[data-theme="macaron"] .xp-order-box {
+  background: #fffdf9 !important;
+  border: 1.5px solid rgba(123, 101, 83, 0.20) !important;
+  box-shadow: 0 12px 30px rgba(120, 90, 55, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+  color: var(--xp-text) !important;
+}
+
+/* 推荐大卡：薄荷绿 / 杏橙 / 奶油白 三色循环 */
+.ui-shell[data-theme="macaron"] .xp-rec-card {
+  border: 2px solid rgba(92, 70, 53, 0.28) !important;
+  border-radius: 18px !important;
+  color: #3d2e22 !important;
+}
+.ui-shell[data-theme="macaron"] .xp-rec-stack .xp-rec-card:nth-of-type(3n+1) { background: #ddf3e9 !important; box-shadow: 8px 8px 0 #f4bf8f !important; }
+.ui-shell[data-theme="macaron"] .xp-rec-stack .xp-rec-card:nth-of-type(3n+2) { background: #ffe8d2 !important; box-shadow: 8px 8px 0 #a9ddc8 !important; }
+.ui-shell[data-theme="macaron"] .xp-rec-stack .xp-rec-card:nth-of-type(3n) { background: #fff9f0 !important; box-shadow: 8px 8px 0 #f4bf8f !important; }
+.ui-shell[data-theme="macaron"] .xp-rec-card :is(p, span) { color: #3d2e22 !important; }
+.ui-shell[data-theme="macaron"] .xp-rec-card [class*="bg-[#d4af37]"], .ui-shell[data-theme="macaron"] [class*="bg-[#d4af37]"] { display: none !important; }
+.ui-shell[data-theme="macaron"] .xp-rec-card span[class*="bg-white"] { background: #ffffff !important; color: #3d2e22 !important; box-shadow: 3px 3px 0 rgba(92, 70, 53, 0.25) !important; }
+
+/* 商品小卡：奶油白/薄荷/杏橙循环 + 同色系硬影 */
+.ui-shell[data-theme="macaron"] .xp-matte-card { border: 1.5px solid rgba(92, 70, 53, 0.26) !important; border-radius: 16px !important; }
+.ui-shell[data-theme="macaron"] .xp-product-grid .xp-matte-card:nth-child(4n+1) { background: #fff4e6 !important; box-shadow: 6px 6px 0 #f4c28f !important; }
+.ui-shell[data-theme="macaron"] .xp-product-grid .xp-matte-card:nth-child(4n+2) { background: #e9f8f1 !important; box-shadow: 6px 6px 0 #a9ddc8 !important; }
+.ui-shell[data-theme="macaron"] .xp-product-grid .xp-matte-card:nth-child(4n+3) { background: #ffffff !important; box-shadow: 6px 6px 0 #f3d3b3 !important; }
+.ui-shell[data-theme="macaron"] .xp-product-grid .xp-matte-card:nth-child(4n) { background: #fff0df !important; box-shadow: 6px 6px 0 #a9ddc8 !important; }
+@media (hover: hover) {
+  .ui-shell[data-theme="macaron"] .xp-product-grid .xp-matte-card:nth-child(4n+1):hover { box-shadow: 9px 9px 0 #f4c28f !important; }
+  .ui-shell[data-theme="macaron"] .xp-product-grid .xp-matte-card:nth-child(4n+2):hover { box-shadow: 9px 9px 0 #a9ddc8 !important; }
+  .ui-shell[data-theme="macaron"] .xp-product-grid .xp-matte-card:nth-child(4n+3):hover { box-shadow: 9px 9px 0 #f3d3b3 !important; }
+  .ui-shell[data-theme="macaron"] .xp-product-grid .xp-matte-card:nth-child(4n):hover { box-shadow: 9px 9px 0 #a9ddc8 !important; }
+}
+.ui-shell[data-theme="macaron"] .xp-matte-card .xp-matte-logo { background: rgba(255, 255, 255, 0.78) !important; box-shadow: none !important; }
+.ui-shell[data-theme="macaron"] .xp-matte-card .xp-price { color: #c4611d !important; }
+.ui-shell[data-theme="macaron"] .xp-matte-card .xp-price-bar { border-top-color: rgba(92, 70, 53, 0.20) !important; }
+
+/* 手机底部导航：奶油白 + 薄荷硬影 */
+.ui-shell[data-theme="macaron"] nav.glass-nav {
+  background: rgba(255, 251, 244, 0.94) !important;
+  border: 1.5px solid rgba(92, 70, 53, 0.22) !important;
+  box-shadow: 5px 5px 0 #a9ddc8, 0 10px 24px rgba(92, 70, 53, 0.10) !important;
+  border-radius: 18px !important;
+}
+.ui-shell[data-theme="macaron"] nav.glass-nav [class*="text-white"] { color: #3d2e22 !important; }
+
+/* 主题预览小样也同步成品牌配色 */
+.xp-theme-scope[data-theme="macaron"] > div:nth-child(2) { background: #ddf3e9 !important; border-color: rgba(92, 70, 53, 0.28) !important; box-shadow: 5px 5px 0 #f4bf8f !important; }

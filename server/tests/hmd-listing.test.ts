@@ -98,6 +98,23 @@ describe("the price file", () => {
     }
   });
 
+  test("the code for claiming the shop: at the top of the file as \"verify\", only a real code, gone when it is cleared", async () => {
+    const code = (v: string) => s.call("adminHmdListingCode", { apiKey: OWNER_KEY, code: v });
+    expect((await code(" HMD-0A1B2C3D ")).ok).toBe(true); // pasted with spaces, in capitals
+    const j = await (await file()).json();
+    expect([j.verify, j.name]).toEqual(["hmd-0a1b2c3d", "小明的店"]);
+    expect((await view()).code).toBe("hmd-0a1b2c3d");
+    for (const bad of ["0a1b2c3d", "hmd-0a1b2c3", "hmd-0a1b2c3dd", "hmd-0a1b2c3g", '<script>']) expect([bad, (await code(bad)).ok]).toEqual([bad, false]);
+    expect((await (await file()).json()).verify).toBe("hmd-0a1b2c3d");
+    expect((await s.call("adminHmdListingCode", { apiKey: "wrong", code: "" })).ok).toBe(false);
+    expect((await code("")).ok).toBe(true);
+    expect("verify" in (await (await file()).json())).toBe(false);
+    // whatever else got into the setting never reaches the file
+    setting("hmd_verify", "not a code");
+    expect("verify" in (await buildPriceFile(ctx, SITE))).toBe(false);
+    db.exec("DELETE FROM settings WHERE key = 'hmd_verify'");
+  });
+
   test("a partner's own domain has no file: its prices are the partner's", async () => {
     db.exec("INSERT INTO agent_domains (agent_id, hostname, status, created_at) VALUES (77, 'partner.example.com', 'active', 1)");
     try {
@@ -242,6 +259,7 @@ describe("a hosted shop (not the owner's own server)", () => {
       expect((await fetch(`${h.url}/bigejia.json`)).headers.get("content-type")).toContain("text/html");
       expect((await h.call("adminHmdListing", { apiKey: OWNER_KEY })).available).toBe(false);
       expect((await h.call("adminHmdListingSet", { apiKey: OWNER_KEY, on: true })).ok).toBe(false);
+      expect((await h.call("adminHmdListingCode", { apiKey: OWNER_KEY, code: "hmd-0a1b2c3d" })).ok).toBe(false);
     } finally {
       await h.stop();
     }

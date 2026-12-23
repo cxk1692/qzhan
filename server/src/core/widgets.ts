@@ -84,7 +84,7 @@ export const WIDGETS: readonly WidgetDef[] = [
   { key: "owner_tg_group", name: "Telegram 群机器人", desc: "店主自己的 Telegram 群：进群人机验证、防广告、防冒充、管理指令、免费抽奖", group: "营销", tiers: [] },
   { key: "owner_telegram", name: "Telegram 订单提醒", desc: "店主后台点一下绑定，新付款、待核对收款、待人工发货和异常推到 Telegram，只写笔数", group: "提醒", tiers: [] },
   // Telegram 管店: 同一个机器人里点按钮处理常用的事；动钱的有上限，收款、退款、卡密、密码留在网页后台
-  { key: "owner_tg_manage", name: "Telegram 管店", desc: "店主在「Q站提醒」机器人里点按钮：看今天、确认到账、放行、重试发货、查单、补发邮件、上下架、改价、复制上架、补卡密、合作申请通过或拒绝、紧急停止、开关 AI 客服。确认到账有金额上限，店主本人在后台给每个账号打开才能用", group: "提醒", tiers: [], needs: "owner_telegram" },
+  { key: "owner_tg_manage", name: "Telegram 管店", desc: "店主在「云兜提醒」机器人里点按钮：看今天、确认到账、放行、重试发货、查单、补发邮件、上下架、改价、复制上架、补卡密、合作申请通过或拒绝、紧急停止、开关 AI 客服。确认到账有金额上限，店主本人在后台给每个账号打开才能用", group: "提醒", tiers: [], needs: "owner_telegram" },
   // AI
   // AI 客服: 专业版、旗舰版自带,
   // no longer sold as an add-on (the add-on stays here so an old state that names it is still read)

@@ -2254,8 +2254,8 @@ export const EMAIL_EVENTS = [
   { eventKey: "agent_weekly_settlement", label: "合作结算单（审核通过后）" },
   { eventKey: "agent_settlement_paid", label: "合作结算已打款" },
   { eventKey: "agent_program_notice", label: "合作计划结束通知（只有 aiqq.io，店主点「结束合作计划」时发）" },
-  { eventKey: "qzhan_order_paid", label: "Q站 官网订单付款成功（只有 aiqq.io）" },
-  { eventKey: "qzhan_renewed", label: "Q站 续费成功（只有 aiqq.io）" },
+  { eventKey: "qzhan_order_paid", label: "云兜官网订单付款成功（只有 aiqq.io）" },
+  { eventKey: "qzhan_renewed", label: "云兜续费成功（只有 aiqq.io）" },
   { eventKey: "receiving_account_change", label: "收款账号修改申请（新旧邮箱各一封，地基 B）" },
   { eventKey: "agent_perm_notice", label: "合作权限和级别通知（级别审核、保证金、补发复核、AI 客服转人工）" },
 ] as const;
@@ -2847,8 +2847,8 @@ function stripeSellerLine(ctx: Ctx, orderRef: string, shopName: string, en: bool
   const o = sq(ctx).query("SELECT payment_method FROM orders WHERE id = ?").get(orderRef) as { payment_method: string } | null;
   if (o?.payment_method !== "stripe") return "";
   return en
-    ? `Seller: ${shopName}. This order is paid to the seller's own Stripe account; Q站 only provides the shop software and is not the seller.`
-    : `卖家：${shopName}。这笔订单付给卖家自己的 Stripe 账号；Q站 只提供开店工具，不是卖家，也不经手这笔钱。`;
+    ? `Seller: ${shopName}. This order is paid to the seller's own Stripe account; 云兜 only provides the shop software and is not the seller.`
+    : `卖家：${shopName}。这笔订单付给卖家自己的 Stripe 账号；云兜只提供开店工具，不是卖家，也不经手这笔钱。`;
 }
 export async function emitEmail(ctx: Ctx, eventKey: string, recipient: string, vars: Record<string, string>, orderRef: string, extra: MailExtra = {}): Promise<{ logId: number; status: string } | null> {
   const db = ctx.db<typeof schema>();
@@ -4631,7 +4631,7 @@ function supplyCodeFor(key: string): string {
 }
 export async function sendOwnerMail(ctx: Ctx, templateKey: string, orderRef: string, mail: MailContent, alert = false): Promise<{ logId: number; status: string }> {
   // aiqq.io after it stopped retail sends the owner nothing itself (Q站 notices come from the 总控台; core/alerts.ts mainSilenced)
-  if (mainSilenced(ctx)) return { logId: 0, status: "已停（主站停止零售，Q站 通知由总控台发）" };
+  if (mainSilenced(ctx)) return { logId: 0, status: "已停（主站停止零售，云兜通知由总控台发）" };
   const db = ctx.db<typeof schema>();
   // 去品牌化: what the code and the 日报 template call 「AI基地」 goes out under the shop's own name
   const content = rebrandAll(ctx, mail);
@@ -10932,7 +10932,7 @@ export const Actions = {
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       // 2026-11-03 结束合作计划 (modules/agent_program.ts): no new applications once the owner has ended it
-      if ((await getSetting(ctx, "agent_program_closed", "")) === "1") return { ok: false, reason: "agent_program_closed: 合作计划已经结束，不再接新的合作申请。想开自己的 Q站，到项目主页提问", applicationId: "" };
+      if ((await getSetting(ctx, "agent_program_closed", "")) === "1") return { ok: false, reason: "agent_program_closed: 合作计划已经结束，不再接新的合作申请。想开自己的网店，到项目主页提问", applicationId: "" };
       // 2026-10-23: field checks (lengths, printable characters, email format)
       const f = firstRefusal({
         name: checkField(args.applicantName, "名字", { max: 60 }),

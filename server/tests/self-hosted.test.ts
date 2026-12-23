@@ -38,7 +38,7 @@ describe("a self-hosted shop", () => {
   test("the plan says 单店版: every feature on but the ones only Q站's 总控台 can run, no expiry, nothing to renew, upgrade or top up", async () => {
     const r = await s.call("adminPlanStatus", { apiKey: OWNER_KEY });
     expect(r.ok).toBe(true);
-    expect([r.hosted, r.selfHosted, r.planName, r.stage]).toEqual([true, true, "Q站 卡网", "active"]);
+    expect([r.hosted, r.selfHosted, r.planName, r.stage]).toEqual([true, true, "云兜 AI 订阅站", "active"]);
     expect([r.renewUrl, r.upgradeUrl, r.fee.topupUrl, r.expiresAt]).toEqual(["", "", "", 0]);
     expect(r.features.length).toBe(Object.keys(PLAN_FEATURES).length);
     expect(r.features.filter((f: { allowed: boolean }) => !f.allowed).map((f: { key: string }) => f.key).sort()).toEqual([...SELF_HOSTED_OFF].sort());

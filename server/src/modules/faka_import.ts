@@ -291,7 +291,7 @@ export function fakaPlan(d: FakaData): FakaPlan {
   const counts: Record<string, number> = { 分类: d.categories.length, 商品: d.products.length, 规格: specs, 卡密: codes };
   const warnings: string[] = [];
   const rounded = d.products.reduce((n, p) => n + p.specs.filter((s) => Math.round(s.price) !== s.price).length, 0);
-  if (rounded) warnings.push(`有 ${rounded} 个价格带小数（比如 9.9），Q站 的价格按整数元算，四舍五入了：搬完到「商品」里看一眼`);
+  if (rounded) warnings.push(`有 ${rounded} 个价格带小数（比如 9.9），云兜的价格按整数元算，四舍五入了：搬完到「商品」里看一眼`);
   const docked = d.products.filter((p) => p.note === "docked").length;
   if (docked) warnings.push(`有 ${docked} 个商品是从别家店对接来的，卡密不在你的备份里：搬过来是人工发货，要自动发货就到「进货 › 货源平台」把那家店接上`);
   const sku = d.products.filter((p) => p.note === "sku").length;

@@ -41,7 +41,7 @@ const EXACT: Record<string, string> = {
   // Q站 自助开店 (2026-11-04, aiqq.io)
   "qzhan.order_created": "官网有人下了开店 / 续费单", "qzhan.order_paid": "官网开店单付款了", "qzhan.order_marked_paid": "确认了官网开店单的收款",
   "qzhan.order_cancelled": "取消了官网开店单", "qzhan.opened": "总控台开好了官网订的店", "qzhan.renewed": "总控台给官网订单续好了费", "qzhan.changed": "总控台给官网订单升级好了", "qzhan.order_released": "总控台放行了优惠码超用的官网订单", "qzhan.agent_offers": "总控台看了老合作伙伴优惠码名单",
-  "qzhan.coupon_created": "新建了 Q站 优惠码", "qzhan.coupon_updated": "改了 Q站 优惠码", "qzhan.order_ready": "官网开店单付好了，等总控台开店",
+  "qzhan.coupon_created": "新建了优惠码", "qzhan.coupon_updated": "改了优惠码", "qzhan.order_ready": "官网开店单付好了，等总控台开店",
   "qzhan.inviter_joined": "有人参加了邀请有奖", "qzhan.inviter_login": "邀请人用邮件链接登录了", "qzhan.inviter_agreed": "邀请人同意了新的活动规则",
   "qzhan.inviter_address": "邀请人改了 USDT 收款地址", "qzhan.invite_withdraw": "邀请人申请提现", "qzhan.invite_paid": "邀请奖励打款了",
   "qzhan.invite_payout_rejected": "退回了邀请奖励的提现", "qzhan.invite_voided": "作废了一条邀请", "qzhan.inviter_blocked": "取消了邀请人的资格", "qzhan.inviter_unblocked": "恢复了邀请人的资格",

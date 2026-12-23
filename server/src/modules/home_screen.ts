@@ -96,7 +96,7 @@ export const HomeScreenActions = {
     async handler(ctx, args) {
       const auth = await checkScope(ctx, args.apiKey, "settings:write", "adminSaveHomeIcons", "setting:home_icon");
       if (!auth.ok) return { ok: false, reason: auth.reason, stamp: "" };
-      if (!isHostedShop()) return { ok: false, reason: "not_hosted: 只有在 Q站 开的店有手机桌面图标", stamp: "" };
+      if (!isHostedShop()) return { ok: false, reason: "not_hosted: 只有在云兜开的店有手机桌面图标", stamp: "" };
       const logo = logoOf(ctx);
       if (args.from === "logo" && !logo) return { ok: false, reason: "no_logo: 店铺还没有 Logo，先在「店铺资料」填 Logo，或者选一张图", stamp: "" };
       const bufs: Uint8Array[] = [];

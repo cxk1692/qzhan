@@ -57,8 +57,8 @@ export function ShopImport() {
   };
   const counts = plan ? Object.entries(plan.counts).filter(([, v]) => v > 0) : [];
   return (
-    <Panel aria-label="从 Q站 托管店搬来">
-      <PanelHead title="从 Q站 托管店搬来" />
+    <Panel aria-label="从旧站搬数据">
+      <PanelHead title="从旧站搬数据" />
       <p className="adm-pay-about">在原来的托管店后台「更多功能 › 安全 › 数据导出」点「导出全部数据」，把下载的 ZIP 传到这里。商品、卡密、订单、优惠券、合作伙伴和店铺资料会一次搬过来。
         只能搬进一家新装好、还没有商品和订单的店。先看一遍要搬什么，确认了再点「开始搬」，要再输一次验证器的码。</p>
       <div className="adm-pay-actions">

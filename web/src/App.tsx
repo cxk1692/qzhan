@@ -593,22 +593,12 @@ function EmailCaution({ text }: { text: string }) {
   );
 }
 
-const AGENT_PROGRAM_CONTACT = "https://github.com/sanqian30006688/qzhan/issues";
 function AgentProgramClosedCard({ onBack }: { onBack: () => void }) {
   return (
     <div className="mt-5 rounded-[28px] border-2 border-[#dde4ef] bg-white p-5">
       <button type="button" onClick={onBack} className="jelly-press text-[13px] font-semibold" style={{ color: "var(--xp-blue-text)" }}>‹ {tz("合作中心")}</button>
       <h2 className="font-display mt-3 text-[20px] font-black">{tz("合作计划已经结束")}</h2>
-      <p className="mt-1.5 text-[13px] leading-relaxed text-[#43536e]">{tz("现在换成 Q站：平台帮你开一家你自己的网店，店名、网址、商品和价格都由你定。网站、证书和国内访问由平台来做，你只管卖。")}</p>
-      <p className="mt-4 text-[13px] font-black">{tz("和以前做合作伙伴有什么不一样")}</p>
-      <ul className="mt-1.5 space-y-1.5 text-[12.5px] leading-relaxed text-[#43536e]">
-        <li>· {tz("以前：顾客在这里下单，你拿佣金，每周等结算。")}</li>
-        <li>· {tz("现在：店是你自己的牌子，顾客在你的店里下单，用你自己的收款方式收钱，不用等平台结算。")}</li>
-        <li>· {tz("价格你自己定，商品你自己选；网址可以用平台送的，也可以用你自己的域名。")}</li>
-      </ul>
-      <a href={AGENT_PROGRAM_CONTACT} target="_blank" rel="noreferrer" className="jelly-press font-display mt-5 flex w-full items-center justify-center gap-2 rounded-full border-[3px] border-black bg-black px-5 py-3.5 text-[15px] font-black text-[#e3c766]">
-        <span>{tz("想开店，到项目主页提问")}</span><span aria-hidden>→</span>
-      </a>
+      <p className="mt-1.5 text-[13px] leading-relaxed text-[#43536e]">{tz("合作计划已经结束。老合作伙伴还能登录合作后台，确认最后的结算。")}</p>
     </div>
   );
 }
@@ -3029,10 +3019,10 @@ function StorefrontApp({ onLiteHome, liteTemplate = "" }: { onLiteHome?: () => v
                 <button
                   type="button"
                   onClick={() => { setSection("me"); setShowAgent(true); setAgentView("apply"); }}
-                  aria-label={settings["agent_program_closed"] === "1" ? tz("开你自己的 Q站") : settings["promo_card_text"] || tz("我要合作")}
+                  aria-label={settings["agent_program_closed"] === "1" ? tz("合作计划已结束") : settings["promo_card_text"] || tz("我要合作")}
                   className="jelly-press inline-flex max-w-[58%] flex-none items-center gap-1.5 rounded-full border border-[#cbd5e3] bg-white/80 px-2.5 py-1 text-[11px] font-bold leading-4 text-[#43536e] shadow-sm"
                 >
-                  <span className="truncate">{settings["agent_program_closed"] === "1" ? tz("开你自己的 Q站") : settings["promo_card_text"] || tz("我要合作")}</span>
+                  <span className="truncate">{settings["agent_program_closed"] === "1" ? tz("合作计划已结束") : settings["promo_card_text"] || tz("我要合作")}</span>
                   <span aria-hidden className="flex-none text-[#708097]">→</span>
                 </button>
               ) : null}
@@ -4053,7 +4043,7 @@ function StorefrontApp({ onLiteHome, liteTemplate = "" }: { onLiteHome?: () => v
           <div className="adm-partner">{/* 后台改版 L2：合作中心、批发商后台同用风格 B（theme.css .adm-partner，只换颜色变量） */}
             <button type="button" onClick={() => { setShowAgent(false); setAgentView("home"); }} className="jelly-press text-sm font-semibold" style={{ color: "var(--xp-blue-text)" }}>‹ {t("agent.back", "返回我的")}</button>
             <h1 className="font-display mt-3 text-[32px] font-black leading-none">{tz("合作中心")}</h1>
-            <p className="mt-2 text-[13px] leading-relaxed text-[#6b7690]">{coopTab === "agent" ? (settings["agent_program_closed"] === "1" ? tz("合作计划已经结束，现在可以开你自己的 Q站。老合作伙伴还能登录合作后台，确认最后的结算。") : t("agent.subtitle", "分享你的专属链接，有订单就会有分成，每周结算一次。")) : tz("用管理员发给你的 API Key 登录，按批发价采购卡券，卡密直接在这里取走。")}</p>
+            <p className="mt-2 text-[13px] leading-relaxed text-[#6b7690]">{coopTab === "agent" ? (settings["agent_program_closed"] === "1" ? tz("合作计划已经结束。老合作伙伴还能登录合作后台，确认最后的结算。") : t("agent.subtitle", "分享你的专属链接，有订单就会有分成，每周结算一次。")) : tz("用管理员发给你的 API Key 登录，按批发价采购卡券，卡密直接在这里取走。")}</p>
             {partnersOn && wholesaleOn ? (
               <div role="tablist" aria-label={tz("合作中心")} className="mt-4 grid grid-cols-2 gap-1.5 rounded-[20px] border-2 border-[#dde4ef] bg-white p-1.5">
                 <button type="button" role="tab" aria-selected={coopTab === "agent"} onClick={() => setCoopTab("agent")} className={`jelly-press rounded-[14px] px-3 py-2.5 text-[14px] font-black ${coopTab === "agent" ? "bg-black text-[#e3c766]" : "text-[#43536e]"}`}>{tz("合作")}</button>
@@ -4067,7 +4057,7 @@ function StorefrontApp({ onLiteHome, liteTemplate = "" }: { onLiteHome?: () => v
                   <img src={settings["agent_poster_url"]} alt={tz("合作招募海报")} className="block h-auto w-full rounded-[26px]" />
                 ) : null}
                 <button type="button" onClick={() => { setAgentView("apply"); setAgMsg(""); }} className="jelly-press flex w-full items-center justify-between rounded-[26px] border-2 border-[#dde4ef] bg-white p-5 text-left shadow-[0_8px_0_rgba(16,24,40,0.05)]">
-                  <span><span className="font-display block text-[17px] font-black">{settings["agent_program_closed"] === "1" ? tz("开你自己的 Q站") : t("agent.entry_apply", "申请合作伙伴")}</span><span className="mt-1 block text-[12.5px] leading-relaxed text-[#6b7690]">{settings["agent_program_closed"] === "1" ? tz("合作计划已经结束。看看 Q站 是什么，和以前做合作伙伴有什么不一样。") : t("agent.entry_apply_desc", "填写申请表，审核通过后会发邮件通知你，并给你专属链接和合作密钥。")}</span></span><span className="font-display text-[20px] font-black text-[#98a2b8]">›</span>
+                  <span><span className="font-display block text-[17px] font-black">{settings["agent_program_closed"] === "1" ? tz("合作计划已结束") : t("agent.entry_apply", "申请合作伙伴")}</span><span className="mt-1 block text-[12.5px] leading-relaxed text-[#6b7690]">{settings["agent_program_closed"] === "1" ? tz("合作计划已经结束。老合作伙伴还能登录合作后台，确认最后的结算。") : t("agent.entry_apply_desc", "填写申请表，审核通过后会发邮件通知你，并给你专属链接和合作密钥。")}</span></span><span className="font-display text-[20px] font-black text-[#98a2b8]">›</span>
                 </button>
                 <button type="button" onClick={() => { setAgentView("portal"); setAgPortalMsg(""); }} className="jelly-press flex w-full items-center justify-between rounded-[26px] border-2 border-black bg-black p-5 text-left text-white shadow-[0_8px_0_rgba(0,0,0,0.25)]">
                   <span><span className="font-display block text-[17px] font-black">{t("agent.entry_portal", "合作后台")}</span><span className="mt-1 block text-[12.5px] leading-relaxed text-white/70">{t("agent.entry_portal_desc", "输入你的合作密钥，查看专属链接、订单和每周结算。")}</span></span><span className="font-display text-[20px] font-black text-white/60">›</span>

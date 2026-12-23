@@ -106,7 +106,7 @@ export const stripeShopPayment: PaymentAdapter = {
       success_url: returnUrl, cancel_url: returnUrl,
       expires_at: Math.floor(Date.now() / 1000) + SESSION_MIN * 60,
       locale: "auto",
-      custom_text: { submit: { message: `卖家：${String(inst?.config?.account_name || "本店").slice(0, 60)}（店主自己的 Stripe 账号收款）。Q站 只提供开店工具，不是卖家，也不经手这笔钱。` } },
+      custom_text: { submit: { message: `卖家：${String(inst?.config?.account_name || "本店").slice(0, 60)}（店主自己的 Stripe 账号收款）。云兜只提供开店工具，不是卖家，也不经手这笔钱。` } },
     });
     if (!r.ok) return { ok: false, reason: "stripe_busy: 连不上 Stripe，请过一会儿再试" };
     if (r.status !== 200 || typeof r.json?.url !== "string" || typeof r.json?.id !== "string") return { ok: false, reason: createError(r.status, r.json) };

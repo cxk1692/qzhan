@@ -18,9 +18,7 @@ export function RetailBanner({ settings, desktop = false }: { settings: Record<s
   if (!closed && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const [, m, d] = date.split("-");
   const text = closed ? ((settings.retail_closed_notice ?? "").trim() || tz(DEFAULT_NOTICE)) : tf("本站将于 {0} 月 {1} 日停止零售，之前的订单照常发货和售后。", Number(m), Number(d));
-  // Q站 官网 (2026-11-03): on aiqq.io the banner points at what comes next
-  const more = isHostedShop() ? null : <> <a href="#/qzhan" className="underline" style={{ color: "#6b4e00" }}>{tz("了解 Q站：开你自己的店 →")}</a></>;
-  return <div role="status" className={`${desktop ? "fixed inset-x-0 bottom-0 z-40 " : ""}px-4 py-2 text-center text-[12.5px] font-bold leading-snug`} style={{ background: "#fff4cc", color: "#1c1c1a" }}>{text}{more}</div>;
+  return <div role="status" className={`${desktop ? "fixed inset-x-0 bottom-0 z-40 " : ""}px-4 py-2 text-center text-[12.5px] font-bold leading-snug`} style={{ background: "#fff4cc", color: "#1c1c1a" }}>{text}</div>;
 }
 
 /** 后台 › 账号和密钥: the date, the notice and the switch (the switch needs a fresh authenticator code) */

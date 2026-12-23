@@ -45,7 +45,7 @@ const XUNHU_SECRET = /^[A-Za-z0-9_-]{8,128}$/;
  *  From 虎皮椒's own agreement (admin.xunhupay.com/xieyi.html) and notices (xunhupay.com/blog.html), read 2026-11-14. */
 export const XUNHU_RISK_VERSION = "2026-11-14";
 export const XUNHU_RISK_NOTICE = [
-  "虎皮椒是第三方收款服务，你和虎皮椒签约、按它的规矩收款。虎皮椒说它不碰资金，钱进你自己的微信支付商户号，Q站 不经手。",
+  "虎皮椒是第三方收款服务，你和虎皮椒签约、按它的规矩收款。虎皮椒说它不碰资金，钱进你自己的微信支付商户号，云兜不经手。",
   "虎皮椒的协议不许卖：游戏充值和游戏卡密（第 4.10.9 条）、虚拟发卡和代刷（第 4.10.14 条）、国外虚拟信用卡（第 4.10.8 条）、VPN 和翻墙工具（第 4.10.10 条），以及微信、支付宝和法律禁止的东西；虚拟商品和虚拟会员它也可以随时处理，有效期不能超过一年（第 3.12 条）。",
   "卖了它不许卖的东西，或者顾客投诉没处理好，虎皮椒会冻结收款，余额不退。签约时要如实填写你卖什么，不要隐瞒。",
   "微信跳转付款虎皮椒暂停了，顾客在手机上要截图付款码，再用微信扫一扫付款；电脑上直接扫码。",
@@ -63,7 +63,7 @@ export const xunhuRiskHits = (ctx: Ctx) => riskHits(ctx, XUNHU_RISK_RULES);
 /** Stripe (2026-11-27): what stripe.com/restricted-businesses (2026-09-22 版, read 2026-11-27) prohibits or restricts, as the card names it */
 export const STRIPE_RISK_VERSION = "2026-11-27";
 export const STRIPE_RISK_NOTICE = [
-  "Stripe 是境外的收款公司。你用自己的 Stripe 账号收款，钱进你自己的 Stripe 余额，再提到你自己的银行账户；Q站 不经手，也不是你在 Stripe 的平台方，你和 Stripe 直接签约。",
+  "Stripe 是境外的收款公司。你用自己的 Stripe 账号收款，钱进你自己的 Stripe 余额，再提到你自己的银行账户；云兜不经手，也不是你在 Stripe 的平台方，你和 Stripe 直接签约。",
   "Stripe 的规定（stripe.com/restricted-businesses，2026-09-22 版）禁止：未经授权转卖品牌商品或服务（比如 ChatGPT、Claude 这类 AI 会员的账号和代充）、没有增值的转卖、卖流量和互动（刷粉、刷赞）、未经授权卖软件和授权内容。",
   "游戏币和游戏道具、礼品卡和充值卡、别家发行的储值和点数、预付卡，Stripe 要先审批，没批就卖也算违规。",
   "卖了 Stripe 不许卖的东西，Stripe 会关掉账号，余额可能被冻结很久，用来赔拒付和退款。注册时如实写你是谁、卖什么，和店里真实卖的一致；不要借别人的身份，不要用假地址，不要首页一套内页一套。",

@@ -599,7 +599,7 @@ export function mailDailyCap(ctx: Ctx): number {
 
 /** Q站: the line at the foot of a hosted
  * shop's customer emails — the 总控台's words and link, or ours until it sends them. aiqq.io's own emails have none. */
-export const MAIL_PROMO_DEFAULT = { text: "本店由 Q站 提供开店服务：几分钟开一家自己的数字商品店，收款、发货、发信都帮你配好", textEn: "This shop runs on Q站: open your own digital goods shop in minutes — payments, delivery and email all set up for you", url: "https://aiqq.io" };
+export const MAIL_PROMO_DEFAULT = { text: "本店由云兜提供开店服务：几分钟开一家自己的数字商品店，收款、发货、发信都帮你配好", textEn: "This shop runs on 云兜: open your own digital goods shop in minutes — payments, delivery and email all set up for you", url: "https://aiqq.io" };
 export function mailPromo(ctx: Ctx, lang: "zh" | "en" = "zh"): { text: string; url: string } | undefined {
   if (!isHostedShop()) return undefined;
   // 单店版: the attribution, always (ADDITIONAL-TERMS.md 1); there is no 总控台 to send other words

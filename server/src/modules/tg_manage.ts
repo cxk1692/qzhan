@@ -659,7 +659,7 @@ export const TgManageActions = {
     async handler(ctx, args) {
       const v = readTgOp(args.signed);
       if (!v.ok) return no(v.reason.split(":")[0]!, plain(v.reason));
-      if (!isHostedShop()) return no("not_hosted", "这家店不是在 Q站 开的");
+      if (!isHostedShop()) return no("not_hosted", "这家店不是在云兜开的");
       if (!freshNonce(ctx, v.nonce)) return no("replayed", "这个按钮已经按过了。");
       if (!featureAllowed(ctx, TG_MANAGE)) return no("no_feature", "这家店现在的套餐没有 Telegram 管店。");
       if (!tgOpsRefs(ctx).includes(v.ref)) return no("not_allowed", "这个 Telegram 账号只收提醒。要在这里操作，请店主登录网页后台「店铺 › Telegram 提醒」，给这个账号打开「可以在 Telegram 里操作」。", { admin: true });

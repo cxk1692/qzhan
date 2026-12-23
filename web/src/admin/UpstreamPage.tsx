@@ -134,7 +134,7 @@ export function UpstreamPage() {
       <style>{TABLE_CSS}</style>
       <div className="adm-prod-head"><div>
         <h1>拿货</h1>
-        <p className="adm-prod-muted">从别的 Q站 店主那里拿货来卖，你不用自己放卡密：顾客付款后，系统用你在对方那里的余额买一张，自动发给顾客。照下面五步走。</p>
+        <p className="adm-prod-muted">从别的云兜店主那里拿货来卖，你不用自己放卡密：顾客付款后，系统用你在对方那里的余额买一张，自动发给顾客。照下面五步走。</p>
       </div></div>
       <FlowSteps name="拿货" legend steps={[
         { label: "对方给你供货码", hint: "QZS1- 开头的一串", state: list.length ? "done" : "on" },
@@ -150,7 +150,7 @@ export function UpstreamPage() {
         </div>
       </Panel>
       {msg ? <p role="status" className="adm-prod-msg" data-ok={msg.ok ? "true" : "false"}>{msg.text}</p> : null}
-      {q.isPending ? <Panel><Skeleton lines={4} tall /></Panel> : !list.length ? <EmptyState text="还没有接别的店主。先找一位愿意给你供货的 Q站 店主，请他在自己后台的「批发商」里给你建个账户，把供货码发给你，再贴到上面。" /> : (
+      {q.isPending ? <Panel><Skeleton lines={4} tall /></Panel> : !list.length ? <EmptyState text="还没有接别的店主。先找一位愿意给你供货的云兜店主，请他在自己后台的「批发商」里给你建个账户，把供货码发给你，再贴到上面。" /> : (
         <div style={{ display: "grid", gap: 14 }}>
           {list.map((u) => (
             <Panel key={u.key} className="adm-pay-card" aria-label={u.name}>

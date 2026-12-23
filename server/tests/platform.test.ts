@@ -109,7 +109,7 @@ describe("a hosted shop", () => {
 
   test("the 单店版 owner's own 禁售词 and 防代付 settings are not for a hosted shop: the 总控台 sets those", async () => {
     for (const [key, value] of [["shop_blocked_words", "x"], ["pay_ip_check", "0"]]) {
-      expect((await s.call("adminUpdateSetting", { apiKey: OWNER_KEY, key, value })).reason).toContain("托管店的这一项由 Q站 设置");
+      expect((await s.call("adminUpdateSetting", { apiKey: OWNER_KEY, key, value })).reason).toContain("托管店的这一项由云兜设置");
     }
   }, 60_000);
 });

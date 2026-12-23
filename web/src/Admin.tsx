@@ -2796,7 +2796,7 @@ export function AdminApp() {
             <div className="adm-orders">
               <div className="adm-prod-head"><h1>{hosted ? "货源平台" : "接口"}</h1></div>
               {hosted ? <>
-                <p className="adm-orders-hint">从别的发卡平台进货，在这里接。只卖自己的卡密不用接；从别的 Q站 店主那里进货用「拿货」。{allowedPages.has("supplyguide") ? <Button kind="text" size="sm" onClick={() => setPage("supplyguide")}>接之前先看：进货要注意的 6 件事 ›</Button> : null}</p>
+                <p className="adm-orders-hint">从别的发卡平台进货，在这里接。只卖自己的卡密不用接；从别的云兜店主那里进货用「拿货」。{allowedPages.has("supplyguide") ? <Button kind="text" size="sm" onClick={() => setPage("supplyguide")}>接之前先看：进货要注意的 6 件事 ›</Button> : null}</p>
                 <FlowSteps name="接货源平台" legend steps={(() => {
                   const any = rows.length > 0, ready = rows.some((ins) => !!ins.enabled && ins.mode === "live" && (ins.review === "" || ins.review === "approved"));
                   return [
@@ -2807,7 +2807,7 @@ export function AdminApp() {
                   ];
                 })()} />
               </> : <p className="adm-orders-hint">{"这里接第三方服务，比如发卡平台、支付查验、货源。每个服务填一次地址和账号，商品里直接选。改之前先点测试，确认能连上再启用。"}</p>}
-              {hosted && instancesQ.data?.exitIp ? <p className="adm-orders-hint" data-testid="supply-exit-ip">对方要 IP 白名单的话，填 <b>{instancesQ.data.exitIp}</b>。这是所有 Q站 店共用的进货出口；对方不要求就别设白名单（出口偶尔维护时会临时换路，设了白名单的那段时间会连不上）。</p> : null}
+              {hosted && instancesQ.data?.exitIp ? <p className="adm-orders-hint" data-testid="supply-exit-ip">对方要 IP 白名单的话，填 <b>{instancesQ.data.exitIp}</b>。这是所有云兜店共用的进货出口；对方不要求就别设白名单（出口偶尔维护时会临时换路，设了白名单的那段时间会连不上）。</p> : null}
               {instMsg ? <p role="status" className="adm-prod-msg" data-ok={/失败|不|refused|_/.test(instMsg) ? "false" : "true"}>{instMsg}</p> : null}
               {instancesQ.isLoading ? <Skeleton lines={3} tall /> : rows.length ? <div className="adm-pay-cards">{rows.map((ins) => (
                 <Panel key={ins.key} className="adm-pay-card" aria-label={ins.name}>{(() => {
@@ -3535,7 +3535,7 @@ export function AdminApp() {
                     <button type="button" onClick={() => { setNewWholesalerKey(""); setNewSupplyCode(""); setNewWholesalerKeyFor(""); }} className="flex-none text-[12px] font-bold text-white/50">我已保存</button>
                   </div>
                   {newSupplyCode ? <>
-                    <p className="mt-3 text-[13px] font-black" style={{ color: GOLD_HI }}>供货码（对方也是 Q站 店主时，把这串发给他）</p>
+                    <p className="mt-3 text-[13px] font-black" style={{ color: GOLD_HI }}>供货码（对方也是云兜店主时，把这串发给他）</p>
                     <p className="mt-1 text-[12px] text-white/55">对方贴到后台「进货 › 拿货」，就能看到你的商品、一键上架。对方转 U 到你自己的地址，你在这里给他加余额；钱不经过平台。同样只显示一次。</p>
                     <div className="mt-2 flex items-center gap-2">
                       <code className="flex-1 break-all rounded-[10px] bg-black/50 px-3 py-2 text-[13px] font-mono text-white">{newSupplyCode}</code>

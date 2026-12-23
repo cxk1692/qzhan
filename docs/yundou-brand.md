@@ -6,8 +6,15 @@
 
 | 分支 | 基线 | 用途 |
 |---|---|---|
-| `yundou/brand` | `v1.2.0` | 当前线上版本对应的源码与品牌补丁 |
-| `yundou/v1.4.1` | `v1.4.1` | 合并了同一套品牌补丁的升级候选分支 |
+| `yundou/brand` | `v1.2.0` | 旧线上版本对应的源码与品牌补丁 |
+| `yundou/v1.4.1` | `v1.4.1` | 合并了同一套品牌补丁的升级分支 |
+| `yundou/standalone` | `yundou/v1.4.1` | **当前线上**：独立品牌分支，前台/后台可见的「Q站」品牌改为「云兜」，保留页脚署名与开源许可说明 |
+
+### yundou/standalone：去 Q站 品牌化
+
+- 前台、后台、邮件与提示文案里把作为服务品牌的「Q站」改为「云兜」（约 30 个文件，仅改展示文案，不改功能、数据库 key 与接口名）。
+- **保留不改**（GPL-3.0 附加条款要求的署名与法律声明）：店铺页脚「由 Q站 搭建」及项目链接（`web/src/BuiltWith.tsx`、`server/src/core/plan.ts` mailPromo）、后台侧栏与「关于」页的署名/许可说明（`AdminShell.tsx`、`PlanBar.tsx`）、法律模板中「本站用开源软件 Q站 搭建」的说明（`server/src/legal_templates.ts`）。
+- 运营数据：`settings.tech_provider_name` 改为 `云兜 AI 订阅站`（不再显示「技术服务：Q站」）。
 
 ## 品牌补丁（共 4 个文件）
 
@@ -56,3 +63,12 @@ git cherry-pick <品牌补丁提交>
 - 运行目录：WSL2 Ubuntu `/opt/qzhan`（非 Git 仓库，只放 compose、`.env`、`bin/`、`backups/`、`releases/`）。
 - 数据卷：`qzhan_data`（容器内 `/data/app.db`、上传 Logo 等）。
 - 不要直接在容器里改 `/opt/qzhan/releases/...` 文件；容器重建后改动会消失。
+## 独立分支镜像
+
+```bash
+docker build \
+  -t qzhan:yundou-v1.4.1-standalone \
+  --build-arg QZHAN_VERSION=v1.4.1-yundou.2 \
+  -f /mnt/e/Workbenches/ai-daichong/qzhan/Dockerfile \
+  /mnt/e/Workbenches/ai-daichong/qzhan
+```

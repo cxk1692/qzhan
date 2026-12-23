@@ -84,7 +84,7 @@ export const GPT_PLATFORMS: readonly GptPlatformDef[] = [
       `还没有 OrbitCard 账户：点下面的「注册 OrbitCard」。OrbitCard 注册必须填邀请码，链接里已经带上了邀请码 ${ORBITCARD_INVITE_CODE}。`,
       "登录 orbitcard.cc，打开「开发者」页面，点「创建 API Key」。",
       "权限勾这几项：account:read、products:read、cards:create、cards:read、cards:manage、cards:fund、transactions:read、subscriptions:read、subscriptions:create。不要勾 cards:sensitive（看完整卡号用不到）。",
-      "IP 白名单留空：Q站 的请求从中转出去，出口地址不固定，填了会连不上。",
+      "IP 白名单留空：云兜的请求从中转出去，出口地址不固定，填了会连不上。",
       "创建后 Secret 只显示一次：把 API Key 和 Secret 都复制下来，贴到下面，点「保存并测试连接」。",
       "在 OrbitCard 商户账户里先充一点钱（比如 $50），自己下一单试试，跑通了再打开总开关。",
     ],

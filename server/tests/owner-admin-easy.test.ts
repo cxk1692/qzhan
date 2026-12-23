@@ -227,9 +227,9 @@ describe("进货前要看的 6 件事", () => {
     // a complaint is a reason to be careful, not a verdict of ours on a shop
     expect(SUPPLY_RULES[0]!.text).toContain("有投诉的要格外小心");
     expect(SUPPLY_RULES[0]!.text).not.toContain("别碰");
-    expect(SUPPLY_LEAD).toStartWith("Q站 不卖货，也不供货");
+    expect(SUPPLY_LEAD).toStartWith("云兜不卖货，也不供货");
     expect(SUPPLY_FINE).toContain("由你们双方负责");
-    expect(SUPPLY_FINE).toContain("Q站 不经手货款，也不担保");
+    expect(SUPPLY_FINE).toContain("云兜不经手货款，也不担保");
     const all = [SUPPLY_LEAD, SUPPLY_FINE, ...SUPPLY_RULES.flatMap((r) => [r.title, r.text])].join("\n");
     for (const w of ["代理", "保证", "包售后", "官方货源", "我们的货", "推荐这家"]) expect([w, all.includes(w)]).toEqual([w, false]);
   });
@@ -252,7 +252,7 @@ describe("收款页和别的页：说人话，不夸口", () => {
     expect(pay).not.toContain("新店推荐");
     expect(pay.match(/<PayConnect /g)).toHaveLength(2);
     for (const w of ["钱直接进你的支付宝", "开店就能收支付宝", "代理"]) expect([w, pay.includes(w)]).toEqual([w, false]);
-    for (const w of ["要准备", "适合", "要注意", "<PayConnect", "更多收款方式", "钱由顾客直接付给你，Q站 不经手"]) expect([w, pay.includes(w)]).toEqual([w, true]);
+    for (const w of ["要准备", "适合", "要注意", "<PayConnect", "更多收款方式", "钱由顾客直接付给你，云兜不经手"]) expect([w, pay.includes(w)]).toEqual([w, true]);
     for (const kind of ["qr_alipay", "qr_wechat", "bbpay", "usdt", "alipay_official", "xunhu", "stripe"]) expect([kind, new RegExp(`\\b${kind}: \\{[\\s\\S]{0,400}?need: "[^"]+", fits: "[^"]+", mind: "[^"]+"`).test(pay)]).toEqual([kind, true]);
     // the road map's note under 「打开一种收款方式」 calls a card what this page calls it
     for (const [kind, title] of Object.entries(PAY_CARD_TITLE)) expect([kind, pay.includes(`${kind}: { title: "${title}"`)]).toEqual([kind, true]);

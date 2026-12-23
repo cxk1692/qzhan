@@ -48,7 +48,7 @@ type Leaf = { tone: "a" | "b" | "c" | "d"; answer: string; title: string; lead: 
 export function SupplyGuidePage({ onGo, canOpen }: { onGo: (page: AdminPage) => void; /** whether this shop's plan has the page */ canOpen: (page: AdminPage) => boolean }) {
   const leaves: Leaf[] = [
     { tone: "a", answer: "有，我有现成的卡密", title: "直接上架", lead: "最简单的一条路。", steps: ["上架商品，写名字和价格", "把卡密贴进去，一行一张", "顾客付款后自动发出"], button: "去上架商品", page: "products", primary: true, newProduct: true },
-    ...(canOpen("upstream") ? [{ tone: "b", answer: "有个 Q站 店主给我供货", title: "拿货：不用囤货", lead: "对方会给你一串「供货码」。", steps: ["把供货码贴进来", "选商品，一键上架，改成你的价格", "每卖一单，自动从对方那里买一张发给顾客"], button: "去拿货", page: "upstream" } as Leaf] : []),
+    ...(canOpen("upstream") ? [{ tone: "b", answer: "有个云兜店主给我供货", title: "拿货：不用囤货", lead: "对方会给你一串「供货码」。", steps: ["把供货码贴进来", "选商品，一键上架，改成你的价格", "每卖一单，自动从对方那里买一张发给顾客"], button: "去拿货", page: "upstream" } as Leaf] : []),
     ...(canOpen("instances") ? [{ tone: "c", answer: "我在货源平台有账号", title: "接货源平台：自动补货", lead: "对方平台会给你一把钥匙（API Key）。", steps: ["填平台和钥匙，别家平台要先等审核", "点「开始用」", "卡密快卖完时，自动替你进一批"], button: "接货源平台", page: "instances" } as Leaf] : []),
     { tone: "d", answer: "还没有货源", title: "先看行情，再找卖家", lead: "货名单上能看别家卖什么、卖多少钱。", steps: ["在货名单里搜你想卖的东西", "挑一家，自己去对方网站联系、进货", "拿到卡密，回来上架"], button: "打开货名单 ↗", href: HMD_URL },
   ];

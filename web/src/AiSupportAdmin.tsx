@@ -101,7 +101,7 @@ export function AiSupportAdmin() {
             </label>
           ))}
         </div>
-        {d.platform ? <p className="mb-2 rounded-xl border border-sky-400/30 bg-sky-400/10 px-3 py-2 text-sm text-sky-200">AI 客服由 Q站 平台提供（Claude），不用自己办账号、填钥匙，费用已含在加购里；每天最多回答 200 条。想用自己的 AI 账号，在下面选好并填上钥匙，就会改用你自己的。</p> : null}
+        {d.platform ? <p className="mb-2 rounded-xl border border-sky-400/30 bg-sky-400/10 px-3 py-2 text-sm text-sky-200">AI 客服由云兜平台提供（Claude），不用自己办账号、填钥匙，费用已含在加购里；每天最多回答 200 条。想用自己的 AI 账号，在下面选好并填上钥匙，就会改用你自己的。</p> : null}
         <p className={`text-sm ${d.providerReady ? "text-emerald-300" : "text-amber-300"}`}>{d.providerReady ? "当前这家 AI 已经配好，可以用。" : `当前这家 AI 还不能用：${d.providerProblem.replace(/^[a-z_]+: /, "")}。没配好时顾客会看到人工联系方式。`}</p>
         <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
           {[["今天提问", `${d.usage.today} / ${d.usage.dailyMax}`], ["本月提问", String(d.usage.month)], ["今天对话", String(d.usage.conversationsToday)], ["今天找人工", String(d.usage.handoffsToday)], ["今天拦截/套话", String(d.usage.flaggedToday)]].map(([k, v]) => (

@@ -284,7 +284,7 @@ export function PayCardsPage({ onGo, onOpenLegacy, guided }: { guided?: boolean;
 
   return (
     <div className="adm-prod">
-      <PageLead title="顾客怎么付钱给你">钱由顾客直接付给你，Q站 不经手。先确认收款机构接受本店网址与商品，再开启获批渠道。</PageLead>
+      <PageLead title="顾客怎么付钱给你">钱由顾客直接付给你，云兜不经手。先确认收款机构接受本店网址与商品，再开启获批渠道。</PageLead>
       {isHostedShop() && <PayConnect onProducts={() => onGo("products")} />}
       <h2>其他收款方式</h2>
       <FlowSteps name="四步" steps={steps} />

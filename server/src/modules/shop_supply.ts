@@ -42,7 +42,7 @@ async function resolveSupplier(domain: string): Promise<{ ok: true; url: string;
     const r = await fetch(`${base}/supply/resolve?domain=${encodeURIComponent(domain)}`, { headers: token ? { authorization: `Bearer ${token}` } : {}, signal: AbortSignal.timeout(10_000) });
     const j = (await r.json().catch(() => ({}))) as { ok?: boolean; url?: string; name?: string; reason?: string };
     if (j.ok && j.url) return { ok: true, url: j.url, name: j.name ?? domain };
-    return { ok: false, reason: j.reason || "not_a_shop: 这个供货码不是 Q站 的店铺" };
+    return { ok: false, reason: j.reason || "not_a_shop: 这个供货码不是云兜的店铺" };
   } catch { return { ok: false, reason: "no_control: 暂时连不上总控台，请稍后再试" }; }
 }
 

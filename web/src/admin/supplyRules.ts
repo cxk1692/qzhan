@@ -17,6 +17,6 @@ export const SUPPLY_RULES: readonly SupplyRule[] = [
   { title: "价格以对方页面为准", text: "比价是几小时前读到的，价格和库存随时在变。付款前再看一眼。" },
 ];
 /** under the rules: who answers for a purchase */
-export const SUPPLY_FINE = "比价里的每条报价都是卖家自己公开的信息，只供你对比参考。你和卖家之间的付款、发货、售后由你们双方负责，Q站 不经手货款，也不担保。";
+export const SUPPLY_FINE = "比价里的每条报价都是卖家自己公开的信息，只供你对比参考。你和卖家之间的付款、发货、售后由你们双方负责，云兜不经手货款，也不担保。";
 /** the line under the page title */
-export const SUPPLY_LEAD = "Q站 不卖货，也不供货：我们给你工具和行情，货源由你自己找、自己决定。按你的情况选一条路。";
+export const SUPPLY_LEAD = "云兜不卖货，也不供货：我们给你工具和行情，货源由你自己找、自己决定。按你的情况选一条路。";

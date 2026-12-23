@@ -2,18 +2,10 @@
 // written in the code (t() fallbacks, tz() and tf() patterns). Generated from the code, then translated;
 export const EN_TEXT: Record<string, string> = {
   // 结束合作计划 (2026-11-03)
-  "开你自己的 Q站": "Open your own Q站 shop",
   "自动发货 · 订单随时可查": "Instant delivery · track your order any time",
-  "了解 Q站：开你自己的店 →": "Meet Q站: open your own shop →",
   "合作计划已经结束": "The partner programme has ended",
-  "现在换成 Q站：平台帮你开一家你自己的网店，店名、网址、商品和价格都由你定。网站、证书和国内访问由平台来做，你只管卖。": "It is now Q站: we open a shop of your own. You choose its name, address, products and prices; we run the website, certificates and access from mainland China, so you only sell.",
-  "和以前做合作伙伴有什么不一样": "How it differs from being a partner",
-  "以前：顾客在这里下单，你拿佣金，每周等结算。": "Before: customers ordered here and you earned a commission, settled weekly.",
-  "现在：店是你自己的牌子，顾客在你的店里下单，用你自己的收款方式收钱，不用等平台结算。": "Now: the shop is your own brand. Customers order in your shop and pay into your own payment account; there is no waiting for a settlement.",
-  "价格你自己定，商品你自己选；网址可以用平台送的，也可以用你自己的域名。": "You set the prices and pick the products; use the address we give you or your own domain.",
-  "想开店，到项目主页提问": "Want a shop? Ask on the project page",
-  "合作计划已经结束，现在可以开你自己的 Q站。老合作伙伴还能登录合作后台，确认最后的结算。": "The partner programme has ended; you can now open your own Q站 shop. Existing partners can still sign in to the partner portal to confirm their last settlement.",
-  "合作计划已经结束。看看 Q站 是什么，和以前做合作伙伴有什么不一样。": "The partner programme has ended. See what Q站 is and how it differs.",
+  "合作计划已结束": "The partner programme has ended",
+  "合作计划已经结束。老合作伙伴还能登录合作后台，确认最后的结算。": "The partner programme has ended. Existing partners can still sign in to the partner portal to confirm their last settlement.",
   // GPT 自动代充 (2026-10-28)
   "暂时补货中": "Restocking",
   "今日已售完": "Sold out for today",

@@ -45,7 +45,7 @@ function fromOrder(i: InstanceInfo, idem: string, r: { status: number; data: Rec
 
 export const qzhanShopFulfillment: FulfillmentAdapter = {
   type: QZHAN_SHOP_TYPE,
-  label: "别的 Q站 店铺（批发）",
+  label: "别的云兜店铺（批发）",
   actions: [{ key: "buy_code", label: "下单即向上游买一张卡密", description: "顾客付款后，用你在上游的余额买一张卡密直接发给顾客。" }],
   async execute(input) {
     const specId = Number(input.upstreamCode);

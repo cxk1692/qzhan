@@ -56,8 +56,8 @@ export function readPack(file: Buffer): Pack | string {
     return "bad_pack: 文件打不开。请上传托管店后台「数据导出」下载的 ZIP，或者里面的「全部数据.json」";
   }
   const d = data as { shop?: unknown; exportedAt?: unknown; tables?: unknown };
-  if (!d || typeof d !== "object" || !d.tables || typeof d.tables !== "object" || Array.isArray(d.tables)) return "bad_pack: 这不是 Q站 导出的数据";
-  for (const rows of Object.values(d.tables as object)) if (!Array.isArray(rows) || rows.some((r) => !r || typeof r !== "object" || Array.isArray(r))) return "bad_pack: 这不是 Q站 导出的数据";
+  if (!d || typeof d !== "object" || !d.tables || typeof d.tables !== "object" || Array.isArray(d.tables)) return "bad_pack: 这不是本店导出的数据";
+  for (const rows of Object.values(d.tables as object)) if (!Array.isArray(rows) || rows.some((r) => !r || typeof r !== "object" || Array.isArray(r))) return "bad_pack: 这不是本店导出的数据";
   return { shop: typeof d.shop === "string" ? d.shop : "", exportedAt: typeof d.exportedAt === "string" ? d.exportedAt : "", tables: d.tables as Tables, pictures };
 }
 
@@ -175,7 +175,7 @@ export const ShopImportActions = {
     request: z.object({ apiKey: z.string(), fileBase64: z.string().min(1), dryRun: z.boolean().default(true) }),
     response: z.object({ ok: z.boolean(), reason: z.string(), plan: planOut }),
     async handler(ctx, args) {
-      if (!isSelfHosted()) return { ok: false, reason: "self_hosted_only: 搬家只在 Q站 单店版里用", plan: empty };
+      if (!isSelfHosted()) return { ok: false, reason: "self_hosted_only: 搬家只在单店版里用", plan: empty };
       const auth = await checkScope(ctx, args.apiKey, "export:sensitive", "adminImportShopPack");
       if (!auth.ok) return { ok: false, reason: auth.reason, plan: empty };
       if (!auth.caller.isOwner) return { ok: false, reason: "forbidden: 只有店主能搬家", plan: empty };
@@ -191,7 +191,7 @@ export const ShopImportActions = {
     response: z.object({ ok: z.boolean(), reason: z.string(), plan: z.object({ from: z.string(), counts: z.record(z.string(), z.number()), warnings: z.array(z.string()) }) }),
     async handler(ctx, args) {
       const none = { from: "", counts: {}, warnings: [] };
-      if (!isSelfHosted()) return { ok: false, reason: "self_hosted_only: 搬家只在 Q站 单店版里用", plan: none };
+      if (!isSelfHosted()) return { ok: false, reason: "self_hosted_only: 搬家只在单店版里用", plan: none };
       const auth = await checkScope(ctx, args.apiKey, "export:sensitive", "adminImportFakaBackup");
       if (!auth.ok) return { ok: false, reason: auth.reason, plan: none };
       if (!auth.caller.isOwner) return { ok: false, reason: "forbidden: 只有店主能搬家", plan: none };

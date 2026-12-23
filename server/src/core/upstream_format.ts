@@ -25,7 +25,7 @@ export function upstreamFormatProblem(url: string): string {
   // (the URL parser has already turned 0x7f.1 and 2130706433 into 127.0.0.1)
   if (host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host)) return "upstream_format: 要填域名，不能填 IP";
   if (!host.includes(".") || NOT_PUBLIC_NAME.test(host)) return "upstream_format: 这不是公网域名";
-  if (OUR_DOMAINS.test(host)) return "upstream_format: 这是 Q站 自己的地址；从别的 Q站 店进货用「拿货」";
+  if (OUR_DOMAINS.test(host)) return "upstream_format: 这是云兜自己的地址；从别的云兜店进货用「拿货」";
   return "";
 }
 

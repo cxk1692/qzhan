@@ -58,7 +58,7 @@ export type SettingDef = {
 };
 
 const INVALID = (msg: string) => `setting_invalid: ${msg}`;
-const selfOnly = () => (isSelfHosted() ? "" : INVALID("托管店的这一项由 Q站 设置"));
+const selfOnly = () => (isSelfHosted() ? "" : INVALID("托管店的这一项由云兜设置"));
 
 // risk_confirm_min / _max: whole number 0–100, min ≤ max, max below the admin-review threshold
 function riskConfirmCheck(key: "risk_confirm_min" | "risk_confirm_max") {
@@ -258,24 +258,24 @@ export const SETTINGS: SettingDef[] = [
   { key: "promo_card_text", label: "促销卡片文字", page: "站点", type: "string", default: "", editable: false, public: true },
   { key: "promo_card_subtext", label: "促销卡片副文字", page: "站点", type: "string", default: "", editable: false, public: true },
   { key: "promo_card_link", label: "促销卡片链接", page: "站点", type: "string", default: "", editable: false, public: true },
-  // 结束合作计划 (modules/agent_program.ts): set once by adminEndAgentProgram; the storefront shows Q站 instead of the application form
+  // 结束合作计划 (modules/agent_program.ts): set once by adminEndAgentProgram; the storefront shows 云兜instead of the application form
   { key: "agent_program_closed", label: "合作计划已结束", page: "站点", type: "string", default: "", editable: false, public: true },
   { key: "agent_program_closed_at", label: "合作计划结束时间", page: "站点", type: "string", default: "", editable: false },
-  // Q站 自助开店 (modules/qzhan_sales.ts): the 官网's checkout is off until the 总控台 is linked and this is 1
-  { key: "qzhan_sales_enabled", label: "Q站 官网自助开店", page: "站点", type: "bool01", default: "0", editable: true, public: true, auditValue: true, stepUp: true, invalid: INVALID("开关只能填 0 或 1") },
-  { key: "qzhan_control_public_key", label: "Q站 总控台公钥（总控台「设置」页里复制）", page: "站点", type: "string", default: "", editable: true, auditValue: true, stepUp: true },
-  { key: "qzhan_bbpay_enabled", label: "Q站 官网 BBpay（支付宝）收款", page: "站点", type: "bool01", default: "0", editable: false, auditValue: true, invalid: INVALID("开关只能填 0 或 1") },
-  // Q站 官网 Stripe (银行卡、境外版支付宝, 2026-11-19): switched in the 总控台 「Q站 收款」 after the key passed its test
-  { key: "qzhan_stripe_enabled", label: "Q站 官网 Stripe（银行卡、支付宝、微信支付）收款", page: "站点", type: "bool01", default: "0", editable: false, auditValue: true, invalid: INVALID("开关只能填 0 或 1") },
-  // Q站 暂停新开店: switched in the 总控台 「Q站 收款」; on = the 官网 takes no new shops,
+  // 云兜自助开店 (modules/qzhan_sales.ts): the 官网's checkout is off until the 总控台 is linked and this is 1
+  { key: "qzhan_sales_enabled", label: "云兜官网自助开店", page: "站点", type: "bool01", default: "0", editable: true, public: true, auditValue: true, stepUp: true, invalid: INVALID("开关只能填 0 或 1") },
+  { key: "qzhan_control_public_key", label: "云兜总控台公钥（总控台「设置」页里复制）", page: "站点", type: "string", default: "", editable: true, auditValue: true, stepUp: true },
+  { key: "qzhan_bbpay_enabled", label: "云兜官网 BBpay（支付宝）收款", page: "站点", type: "bool01", default: "0", editable: false, auditValue: true, invalid: INVALID("开关只能填 0 或 1") },
+  // 云兜官网 Stripe (银行卡、境外版支付宝, 2026-11-19): switched in the 总控台 「云兜收款」 after the key passed its test
+  { key: "qzhan_stripe_enabled", label: "云兜官网 Stripe（银行卡、支付宝、微信支付）收款", page: "站点", type: "bool01", default: "0", editable: false, auditValue: true, invalid: INVALID("开关只能填 0 或 1") },
+  // 云兜暂停新开店: switched in the 总控台 「云兜收款」; on = the 官网 takes no new shops,
   // renewals, upgrades and top-ups go on (modules/qzhan_sales.ts newShopsPaused)
-  { key: "qzhan_new_shops_paused", label: "Q站 官网暂停新开店（总控台改）", page: "站点", type: "bool01", default: "0", editable: false, auditValue: true, invalid: INVALID("开关只能填 0 或 1") },
-  // Q站 邀请有奖 (modules/qzhan_invite.ts): switched and set in the 总控台 「拉新返佣」 (qzhanControlAdmin)
-  { key: "qzhan_invite_enabled", label: "Q站 邀请有奖（拉新返佣）", page: "站点", type: "bool01", default: "0", editable: false, auditValue: true, invalid: INVALID("开关只能填 0 或 1") },
-  { key: "qzhan_invite_rules", label: "Q站 邀请有奖的比例、月数、封顶（总控台改）", page: "站点", type: "string", default: "", editable: false, auditValue: true },
-  { key: "qzhan_setup_fee_yuan", label: "Q站 开通费（元，受邀期间 0）", page: "站点", type: "number", default: "0", editable: true, auditValue: true },
-  // Q站 限时活动 (黑五八折, 2026-11-09): JSON, changed only from the 总控台 (「优惠码」 page → 限时活动, modules/qzhan_sales.ts)
-  { key: "qzhan_promo", label: "Q站 限时活动（总控台改）", page: "站点", type: "string", default: "", editable: false, auditValue: true },
+  { key: "qzhan_new_shops_paused", label: "云兜官网暂停新开店（总控台改）", page: "站点", type: "bool01", default: "0", editable: false, auditValue: true, invalid: INVALID("开关只能填 0 或 1") },
+  // 云兜邀请有奖 (modules/qzhan_invite.ts): switched and set in the 总控台 「拉新返佣」 (qzhanControlAdmin)
+  { key: "qzhan_invite_enabled", label: "云兜邀请有奖（拉新返佣）", page: "站点", type: "bool01", default: "0", editable: false, auditValue: true, invalid: INVALID("开关只能填 0 或 1") },
+  { key: "qzhan_invite_rules", label: "云兜邀请有奖的比例、月数、封顶（总控台改）", page: "站点", type: "string", default: "", editable: false, auditValue: true },
+  { key: "qzhan_setup_fee_yuan", label: "云兜开通费（元，受邀期间 0）", page: "站点", type: "number", default: "0", editable: true, auditValue: true },
+  // 云兜限时活动 (黑五八折, 2026-11-09): JSON, changed only from the 总控台 (「优惠码」 page → 限时活动, modules/qzhan_sales.ts)
+  { key: "qzhan_promo", label: "云兜限时活动（总控台改）", page: "站点", type: "string", default: "", editable: false, auditValue: true },
   { key: "turnstile_site_key", label: "Turnstile 站点 key", page: "站点", type: "string", default: "", editable: false, public: true },
   { key: "turnstile_secret_key", label: "Turnstile 密钥", page: "站点", type: "secret", default: "", editable: false, secret: true },
   // ---- 法律 ----

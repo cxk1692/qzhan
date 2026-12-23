@@ -17,7 +17,7 @@ async function control(method: "GET" | "POST", query = "", body?: unknown): Prom
   const base = (process.env.SA_CONTROL_URL ?? "").trim().replace(/\/+$/, "");
   const shop = (process.env.SA_SHOP_ID ?? "").trim();
   const token = (process.env.SA_CONTROL_TOKEN ?? "").trim();
-  if (!isHostedShop() || !base || !shop || !token) throw new Error("not_hosted: 这家店不是在 Q站 开的，没有这个功能");
+  if (!isHostedShop() || !base || !shop || !token) throw new Error("not_hosted: 这家店不是在云兜开的，没有这个功能");
   let res: Response;
   try {
     res = await fetch(`${base}/site-address/${encodeURIComponent(shop)}${query}`, {
